@@ -155,5 +155,50 @@ An overview.
             database.delete_idea("zz-fresh-project")
             database.delete_idea("zz-link-target")
 
+    def test_rename_category_tag_merge_note_and_trash_restore(self):
+        from backend import agent_actions
+        from backend.models import IdeaNode, IdeaEdge
+        a = IdeaNode(id="zz-par-a", title="Par A", category="ZZ Old Cat", tags=["ZZTag", "keep"], content_markdown="# Par A\nNote A.")
+        b = IdeaNode(id="zz-par-b", title="Par B", category="zz old cat", tags=["zztag"], content_markdown="# Par B\nNote B only.")
+        database.save_or_update_idea(a)
+        database.save_or_update_idea(b)
+        try:
+            results = agent_actions.run_actions([
+                {"action": "rename_category", "from": "ZZ Old Cat", "to": "ZZ New Cat"},
+                {"action": "rename_tag", "from": "zztag", "to": "zz-renamed"},
+            ])
+            self.assertTrue(all(ok for ok, _ in results), results)
+            self.assertEqual({database.get_idea_by_id(i).category for i in ("zz-par-a", "zz-par-b")}, {"ZZ New Cat"})
+            self.assertEqual(database.get_idea_by_id("zz-par-a").tags, ["zz-renamed", "keep"])
+
+            ok, _ = agent_actions.run_actions([{"action": "merge_ideas", "keep_id": "zz-par-a", "remove_id": "zz-par-b"}])[0]
+            self.assertTrue(ok)
+            merged = database.get_idea_by_id("zz-par-a")
+            self.assertIn("## Merged from Par B", merged.content_markdown)
+            self.assertIn("Note B only.", merged.content_markdown)
+
+            # A user delete goes to the trash and can be restored with its links
+            database.save_or_update_idea(IdeaNode(id="zz-par-c", title="Par C"))
+            database.insert_edge(IdeaEdge(source="zz-par-a", target="zz-par-c", relation_type="depends_on"))
+            database.save_or_update_idea(IdeaNode(id="zz-par-d", title="Par D"))
+            database.insert_edge(IdeaEdge(source="zz-par-d", target="zz-par-a", relation_type="subproject"))
+            self.assertTrue(agent_actions.trash_idea("zz-par-a"))
+            self.assertIsNone(database.get_idea_by_id("zz-par-a"))
+            entry = next(t for t in agent_actions.list_trash() if t["id"] == "zz-par-a")
+            ok, _, restored_id = agent_actions.restore_from_trash(entry["file"])
+            self.assertTrue(ok)
+            self.assertEqual(restored_id, "zz-par-a")
+            self.assertIn("Note B only.", database.get_idea_by_id("zz-par-a").content_markdown)
+            edges = database.get_all_edges()
+            self.assertTrue(any(e.source == "zz-par-a" and e.target == "zz-par-c" and e.relation_type == "depends_on" for e in edges))
+            # the link from another project to it comes back too
+            self.assertTrue(any(e.source == "zz-par-d" and e.target == "zz-par-a" and e.relation_type == "subproject" for e in edges))
+        finally:
+            for i in ("zz-par-a", "zz-par-b", "zz-par-c", "zz-par-d"):
+                database.delete_idea(i)
+            for t in agent_actions.list_trash():
+                if t["id"].startswith("zz-par-"):
+                    os.remove(os.path.join(agent_actions.trash_dir(), t["file"]))
+
 if __name__ == "__main__":
     unittest.main()

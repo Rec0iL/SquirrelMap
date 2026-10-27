@@ -6,7 +6,7 @@
   <title>SquirrelMap — 3D Idea Mindmap & Sourcing Graph</title>
   <meta name="description" content="An interactive 3D idea mindmap and maker project graph with local Markdown notes, cross-project BOM parts bulk-sourcing, and autonomous AI agents.">
   <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="stylesheet" href="css/style.css?v=45">
+  <link rel="stylesheet" href="css/style.css?v=47">
 </head>
 <body class="theme-glass-dark">
 
@@ -36,6 +36,7 @@
         <button class="layer-btn active" data-category="all">All</button>
       </nav>
       <button id="btnScrollPillsRight" class="pills-scroll-btn hidden" title="Scroll categories right">›</button>
+      <button id="btnOpenManager" class="pills-manage-btn" title="Organize: rename categories and tags, restore deleted projects">⚙</button>
     </div>
 
     <!-- Navigation Actions -->
@@ -149,6 +150,16 @@
     <span>Ideas: <strong id="statSkillsCount">0</strong></span>
     <span>Connections: <strong id="statEdgesCount">0</strong></span>
     <span>Shared BOM Links: <strong id="statSharedBomCount">0</strong></span>
+    <button id="btnToggleLegend" class="hud-legend-btn" title="What the link colors and arrows mean" aria-expanded="false">Legend</button>
+  </div>
+  <div id="graphLegend" class="graph-legend" hidden>
+    <div class="graph-legend-title">Links</div>
+    <div><span class="legend-line" style="--c: #38bdf8;"></span> Shared BOM parts</div>
+    <div><span class="legend-line" style="--c: #c084fc;"></span> Synergy</div>
+    <div><span class="legend-line" style="--c: #64748b;"></span> Related</div>
+    <div><span class="legend-line legend-arrow" style="--c: #f97316;"></span> Depends on (arrow points to what it needs)</div>
+    <div><span class="legend-line legend-arrow" style="--c: #3b82f6;"></span> Sub-project (arrow points to the part)</div>
+    <div class="graph-legend-note">Only these last two have a direction. Select a project to highlight everything within 3 links.</div>
   </div>
 
   <!-- Idea Inspector: resizable side panel with markdown notes, BOM, connections and synergies -->
@@ -166,12 +177,19 @@
           <button id="btnFocusNode" class="panel-icon-btn" title="Focus camera on this project">
             <svg style="width: 15px; height: 15px; fill: currentColor;" viewBox="0 0 24 24"><path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
           </button>
-          <button id="btnToggleAddToSelection" class="panel-icon-btn" title="Add to multi-selection" aria-pressed="false">
-            <svg style="width: 15px; height: 15px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.11 0 2-.9 2-2V5c0-1.1-.89-2-2-2zm-9 14-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
-          </button>
-          <button id="btnDeleteIdeaHeader" class="panel-icon-btn insp-icon-danger" title="Delete project">
-            <svg style="width: 15px; height: 15px; fill: currentColor;" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-          </button>
+          <div class="insp-menu-wrap">
+            <button id="btnInspectorMore" class="panel-icon-btn" title="More actions" aria-haspopup="true" aria-expanded="false">
+              <svg style="width: 16px; height: 16px; fill: currentColor;" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+            </button>
+            <div id="inspectorMoreMenu" class="insp-menu" role="menu" hidden>
+              <button class="insp-menu-item" data-action="subproject" role="menuitem">📂 New sub-project…</button>
+              <button class="insp-menu-item" data-action="merge" role="menuitem">🔀 Merge into another project…</button>
+              <button class="insp-menu-item" data-action="open" role="menuitem">📝 Open .md in external editor</button>
+              <button id="btnToggleAddToSelection" class="insp-menu-item" data-action="select" role="menuitem">☑️ <span id="btnToggleAddToSelectionText">Add to multi-selection</span></button>
+              <div class="insp-menu-sep"></div>
+              <button id="btnDeleteIdeaHeader" class="insp-menu-item danger" data-action="delete" role="menuitem">🗑 Delete project</button>
+            </div>
+          </div>
           <button id="btnCloseInspector" class="panel-close-btn" title="Close panel">
             <svg style="width: 18px; height: 18px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
           </button>
@@ -188,6 +206,7 @@
         <input type="text" id="inspCategoryInput" class="form-input" list="categoryDatalist" placeholder="Category" aria-label="Category">
         <input type="text" id="inspTagsInput" class="form-input insp-meta-tags" placeholder="Tags, comma-separated" aria-label="Tags">
       </div>
+      <textarea id="inspDescInput" class="insp-desc-input" rows="2" placeholder="Short description, shown in tooltips and project cards…" aria-label="Short description"></textarea>
     </header>
 
     <nav class="inspector-tab-nav" aria-label="Inspector Tabs">
@@ -708,6 +727,17 @@
       <button id="btnViewSelectedBom" class="btn-action btn-primary btn-sm" title="View Consolidated BOM for only selected projects">
         <span class="btn-icon">🛒</span> View Consolidated BOM (<span id="btnViewSelectedBomCount">0</span>)
       </button>
+      <select id="bulkStatusSelect" class="form-select bulk-select" title="Set the status of all selected projects">
+        <option value="">🚦 Set status…</option>
+        <option value="concept">💡 Concept</option>
+        <option value="prototyping">🔬 Prototyping</option>
+        <option value="in-progress">🛠️ In Progress</option>
+        <option value="completed">🚀 Completed</option>
+        <option value="archived">📦 Archived</option>
+      </select>
+      <button id="btnBulkCategory" class="btn-action btn-sm" title="Move all selected projects to a category">📁 Category…</button>
+      <button id="btnBulkTag" class="btn-action btn-sm" title="Add a tag to all selected projects">🏷️ Add tag…</button>
+      <button id="btnBulkDelete" class="btn-action btn-sm bulk-danger" title="Delete all selected projects (they go to the trash)">🗑 Delete</button>
       <button id="btnDeselectAllNodes" class="btn-action btn-sm" title="Undo / Clear all selections">
         <span class="btn-icon">❌</span> Deselect All
       </button>
@@ -717,6 +747,48 @@
     </div>
   </aside>
 
+  <!-- Organize: categories, tags and trash -->
+  <div id="managerModalBackdrop" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-window manager-window">
+      <div class="modal-header">
+        <h2 class="modal-title">🗂️ Organize</h2>
+        <button id="btnCloseManager" class="panel-close-btn" title="Close">
+          <svg style="width: 18px; height: 18px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </div>
+      <nav class="modal-tabs">
+        <button class="modal-tab-btn manager-tab active" data-tab="categories">📁 Categories</button>
+        <button class="modal-tab-btn manager-tab" data-tab="tags">🏷️ Tags</button>
+        <button class="modal-tab-btn manager-tab" data-tab="trash">🗑 Recently deleted</button>
+      </nav>
+      <div class="modal-body manager-body">
+        <div id="managerHint" class="insp-hint"></div>
+        <div id="managerList" class="manager-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Small prompt / project picker dialog -->
+  <div id="promptModalBackdrop" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-window" style="max-width: 460px;">
+      <div class="modal-header">
+        <h2 id="promptModalTitle" class="modal-title">Enter a value</h2>
+        <button id="btnClosePromptModal" class="panel-close-btn" title="Cancel">
+          <svg style="width: 18px; height: 18px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" style="padding: 16px 20px; gap: 8px;">
+        <label id="promptModalLabel" class="form-label" for="promptModalInput"></label>
+        <input type="text" id="promptModalInput" class="form-input" autocomplete="off">
+        <div id="promptModalPickList" class="prompt-pick-list"></div>
+      </div>
+      <div class="modal-footer" style="padding: 12px 20px; justify-content: flex-end; gap: 10px;">
+        <button id="btnCancelPromptModal" class="btn-action">Cancel</button>
+        <button id="btnAcceptPromptModal" class="btn-action btn-primary">OK</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
@@ -725,7 +797,7 @@
   <script src="vendor/marked.min.js"></script>
   <script src="js/graph3d.js?v=38"></script>
   <script src="js/ai_modal.js?v=36"></script>
-  <script src="js/chat.js?v=39"></script>
-  <script src="js/app.js?v=39"></script>
+  <script src="js/chat.js?v=40"></script>
+  <script src="js/app.js?v=41"></script>
 </body>
 </html>

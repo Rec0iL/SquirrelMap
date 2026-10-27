@@ -75,6 +75,30 @@ class IdeaMindmapApp {
     this.inspectorResizeHandle = document.getElementById('inspectorResizeHandle');
     this.btnInspectorWide = document.getElementById('btnInspectorWide');
     this.inspBomCount = document.getElementById('inspBomCount');
+    this.inspDescInput = document.getElementById('inspDescInput');
+    this.btnInspectorMore = document.getElementById('btnInspectorMore');
+    this.inspectorMoreMenu = document.getElementById('inspectorMoreMenu');
+    this.btnToggleAddToSelectionText = document.getElementById('btnToggleAddToSelectionText');
+
+    // Organize window, prompt dialog, bulk edits, legend
+    this.btnOpenManager = document.getElementById('btnOpenManager');
+    this.managerModalBackdrop = document.getElementById('managerModalBackdrop');
+    this.managerList = document.getElementById('managerList');
+    this.managerHint = document.getElementById('managerHint');
+    this.managerTab = 'categories';
+    this.promptModalBackdrop = document.getElementById('promptModalBackdrop');
+    this.promptModalTitle = document.getElementById('promptModalTitle');
+    this.promptModalLabel = document.getElementById('promptModalLabel');
+    this.promptModalInput = document.getElementById('promptModalInput');
+    this.promptModalPickList = document.getElementById('promptModalPickList');
+    this._promptResolver = null;
+    this.bulkStatusSelect = document.getElementById('bulkStatusSelect');
+    this.btnBulkCategory = document.getElementById('btnBulkCategory');
+    this.btnBulkTag = document.getElementById('btnBulkTag');
+    this.btnBulkDelete = document.getElementById('btnBulkDelete');
+    this.btnToggleLegend = document.getElementById('btnToggleLegend');
+    this.graphLegend = document.getElementById('graphLegend');
+    this.pendingSubprojectParent = null;
     this.inspConnCount = document.getElementById('inspConnCount');
 
     // Unsaved inspector edits are saved automatically shortly after typing stops
@@ -215,7 +239,7 @@ class IdeaMindmapApp {
     }
 
     // Inspector edits are tracked and saved automatically; status and category save right away
-    [this.inspTitleInput, this.inspTagsInput, this.inspCategoryInput, this.inspMarkdownTextarea].forEach(el => {
+    [this.inspTitleInput, this.inspTagsInput, this.inspCategoryInput, this.inspDescInput, this.inspMarkdownTextarea].forEach(el => {
       if (el) el.addEventListener('input', () => this.markInspectorDirty());
     });
     [this.inspStatusSelect, this.inspCategoryInput].forEach(el => {
@@ -256,6 +280,7 @@ class IdeaMindmapApp {
       }
     });
     this.setupInspectorResize();
+    this.bindOrganizeEvents();
 
     // Export Mindmap
     if (this.btnExportGraph) {
@@ -396,15 +421,447 @@ class IdeaMindmapApp {
       });
     }
     document.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented) return; // already handled, e.g. by the chat's @-mention popup
+      const isOpen = el => el && (el.classList.contains('active') || el.classList.contains('open'));
+      const typing = e.target && (e.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName));
       if (e.key === 'Escape') {
-        if (this.newIdeaModalBackdrop && (this.newIdeaModalBackdrop.classList.contains('active') || this.newIdeaModalBackdrop.classList.contains('open'))) {
-          this.closeNewIdeaModal();
-        }
-        if (this.confirmModalBackdrop && (this.confirmModalBackdrop.classList.contains('active') || this.confirmModalBackdrop.classList.contains('open'))) {
-          this.closeConfirmDialog(false);
-        }
+        if (isOpen(this.newIdeaModalBackdrop)) return this.closeNewIdeaModal();
+        if (isOpen(this.confirmModalBackdrop)) return this.closeConfirmDialog(false);
+        if (isOpen(this.promptModalBackdrop)) return this.closePromptDialog(null);
+        if (isOpen(this.managerModalBackdrop)) return this.closeManager();
+        if (this.inspectorMoreMenu && !this.inspectorMoreMenu.hidden) return this.toggleInspectorMenu(false);
+        if (typing) return e.target.blur();
+        if (this.inspectorPanel && this.inspectorPanel.classList.contains('open')) this.closeInspector();
+        return;
+      }
+      // "/" jumps to the search box
+      if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && this.searchInput) {
+        e.preventDefault();
+        this.searchInput.focus();
+        this.searchInput.select();
       }
     });
+  }
+
+  bindOrganizeEvents() {
+    // Inspector "more" menu
+    if (this.btnInspectorMore) {
+      this.btnInspectorMore.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.toggleInspectorMenu();
+      });
+    }
+    if (this.inspectorMoreMenu) {
+      this.inspectorMoreMenu.addEventListener('click', (e) => {
+        const item = e.target.closest('.insp-menu-item');
+        if (!item) return;
+        this.toggleInspectorMenu(false);
+        const action = item.getAttribute('data-action');
+        if (action === 'subproject') this.createSubproject();
+        if (action === 'merge') this.mergeIntoAnotherProject();
+        if (action === 'open') this.openNoteExternally();
+        // "select" and "delete" have their own handlers
+      });
+      document.addEventListener('click', (e) => {
+        if (!this.inspectorMoreMenu.hidden && !e.target.closest('.insp-menu-wrap')) this.toggleInspectorMenu(false);
+      });
+    }
+
+    // Organize window
+    if (this.btnOpenManager) this.btnOpenManager.addEventListener('click', () => this.openManager());
+    const btnCloseManager = document.getElementById('btnCloseManager');
+    if (btnCloseManager) btnCloseManager.addEventListener('click', () => this.closeManager());
+    if (this.managerModalBackdrop) {
+      this.managerModalBackdrop.addEventListener('click', (e) => {
+        if (e.target === this.managerModalBackdrop) this.closeManager();
+      });
+      this.managerModalBackdrop.querySelectorAll('.manager-tab').forEach(btn => {
+        btn.addEventListener('click', () => this.renderManager(btn.getAttribute('data-tab')));
+      });
+    }
+
+    // Prompt dialog
+    const btnClosePrompt = document.getElementById('btnClosePromptModal');
+    const btnCancelPrompt = document.getElementById('btnCancelPromptModal');
+    const btnAcceptPrompt = document.getElementById('btnAcceptPromptModal');
+    if (btnClosePrompt) btnClosePrompt.addEventListener('click', () => this.closePromptDialog(null));
+    if (btnCancelPrompt) btnCancelPrompt.addEventListener('click', () => this.closePromptDialog(null));
+    if (btnAcceptPrompt) btnAcceptPrompt.addEventListener('click', () => this.acceptPromptDialog());
+    if (this.promptModalInput) {
+      this.promptModalInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.acceptPromptDialog();
+        }
+      });
+      this.promptModalInput.addEventListener('input', () => this.renderPromptPickList());
+    }
+
+    // Bulk edits of the multi-selection
+    if (this.bulkStatusSelect) {
+      this.bulkStatusSelect.addEventListener('change', async () => {
+        const status = this.bulkStatusSelect.value;
+        this.bulkStatusSelect.value = '';
+        if (status) await this.bulkUpdate(id => ({ action: 'update_idea', id, status }), `Set status to ${status}`);
+      });
+    }
+    if (this.btnBulkCategory) {
+      this.btnBulkCategory.addEventListener('click', async () => {
+        const category = await this.promptDialog({ title: 'Move to category', label: `Category for ${this.selectedNodeIds.size} selected projects`, datalist: 'categoryDatalist' });
+        if (category) await this.bulkUpdate(id => ({ action: 'update_idea', id, category }), `Moved to "${category}"`);
+      });
+    }
+    if (this.btnBulkTag) {
+      this.btnBulkTag.addEventListener('click', async () => {
+        const tag = await this.promptDialog({ title: 'Add a tag', label: `Tag to add to ${this.selectedNodeIds.size} selected projects` });
+        if (tag) await this.bulkUpdate(id => ({ action: 'update_idea', id, add_tags: [tag] }), `Tagged "${tag}"`);
+      });
+    }
+    if (this.btnBulkDelete) this.btnBulkDelete.addEventListener('click', () => this.bulkDelete());
+
+    // Legend
+    if (this.btnToggleLegend && this.graphLegend) {
+      this.btnToggleLegend.addEventListener('click', () => {
+        this.graphLegend.hidden = !this.graphLegend.hidden;
+        this.btnToggleLegend.setAttribute('aria-expanded', String(!this.graphLegend.hidden));
+      });
+    }
+  }
+
+  // ---- Shared helpers for organize features ----
+
+  /** Runs the same commands the AI agent uses; returns the per-action results. */
+  async runActions(actions) {
+    const resp = await fetch('/api/actions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actions })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+    return data.results || [];
+  }
+
+  /** Plain-text version of an action result (the backend formats them with markdown bold). */
+  actionText(result) {
+    return (result && result.message ? result.message : '').replace(/\*\*/g, '').replace(/`/g, '');
+  }
+
+  isModalOpen(el) {
+    return !!el && (el.classList.contains('active') || el.classList.contains('open'));
+  }
+
+  showModal(el, show) {
+    if (!el) return;
+    el.classList.toggle('active', show);
+    el.classList.toggle('open', show);
+    el.style.display = show ? 'flex' : 'none';
+    el.style.opacity = show ? '1' : '0';
+    el.style.pointerEvents = show ? 'auto' : 'none';
+    el.setAttribute('aria-hidden', String(!show));
+  }
+
+  // ---- Prompt dialog (Electron has no window.prompt) ----
+
+  /** Asks for a text value. With `projects`, it becomes a searchable project picker and resolves to a project id. */
+  promptDialog({ title, label = '', value = '', placeholder = '', datalist = '', projects = null, okText = 'OK' }) {
+    if (!this.promptModalBackdrop) return Promise.resolve(null);
+    if (this._promptResolver) this.closePromptDialog(null);
+    this.promptModalTitle.textContent = title;
+    this.promptModalLabel.textContent = label;
+    this.promptModalInput.value = value;
+    this.promptModalInput.placeholder = placeholder || (projects ? 'Search projects…' : '');
+    if (datalist) this.promptModalInput.setAttribute('list', datalist);
+    else this.promptModalInput.removeAttribute('list');
+    this.promptProjects = projects;
+    this.promptPickedId = null;
+    const okBtn = document.getElementById('btnAcceptPromptModal');
+    if (okBtn) okBtn.textContent = okText;
+    this.renderPromptPickList();
+    this.showModal(this.promptModalBackdrop, true);
+    setTimeout(() => { this.promptModalInput.focus(); this.promptModalInput.select(); }, 50);
+    return new Promise(resolve => { this._promptResolver = resolve; });
+  }
+
+  renderPromptPickList() {
+    if (!this.promptModalPickList) return;
+    if (!this.promptProjects) {
+      this.promptModalPickList.innerHTML = '';
+      return;
+    }
+    const q = this.promptModalInput.value.trim().toLowerCase();
+    const matches = this.promptProjects
+      .filter(n => !q || (n.title || '').toLowerCase().includes(q) || (n.category || '').toLowerCase().includes(q))
+      .slice(0, 40);
+    if (!matches.some(n => n.id === this.promptPickedId)) this.promptPickedId = matches.length ? matches[0].id : null;
+    this.promptModalPickList.innerHTML = matches.length ? matches.map(n => `
+      <button class="prompt-pick-item ${n.id === this.promptPickedId ? 'active' : ''}" data-id="${escHtml(n.id)}">
+        <span>${escHtml(n.title || n.id)}</span>
+        <small>📁 ${escHtml(n.category || 'General')} · ${(n.bom || []).length} parts</small>
+      </button>
+    `).join('') : '<div class="insp-hint">No matching projects</div>';
+    this.promptModalPickList.querySelectorAll('.prompt-pick-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.promptPickedId = btn.getAttribute('data-id');
+        this.acceptPromptDialog();
+      });
+    });
+  }
+
+  acceptPromptDialog() {
+    if (this.promptProjects) return this.closePromptDialog(this.promptPickedId);
+    const v = this.promptModalInput.value.trim();
+    this.closePromptDialog(v || null);
+  }
+
+  closePromptDialog(result) {
+    this.showModal(this.promptModalBackdrop, false);
+    this.promptProjects = null;
+    const resolve = this._promptResolver;
+    this._promptResolver = null;
+    if (resolve) resolve(result);
+  }
+
+  // ---- Inspector "more" menu actions ----
+
+  toggleInspectorMenu(force) {
+    if (!this.inspectorMoreMenu) return;
+    const open = force === undefined ? this.inspectorMoreMenu.hidden : force;
+    this.inspectorMoreMenu.hidden = !open;
+    if (this.btnInspectorMore) this.btnInspectorMore.setAttribute('aria-expanded', String(open));
+  }
+
+  createSubproject() {
+    if (!this.selectedNode) return;
+    this.openNewIdeaModal({ parent: this.selectedNode });
+  }
+
+  async mergeIntoAnotherProject() {
+    const node = this.selectedNode;
+    if (!node) return;
+    const others = (await this.fetchAllIdeas()).filter(n => n.id !== node.id);
+    const targetId = await this.promptDialog({
+      title: `Merge "${node.title}" into…`,
+      label: 'Its note, BOM parts, tags and connections move into the project you pick.',
+      projects: others,
+      okText: 'Choose'
+    });
+    if (!targetId) return;
+    const target = others.find(n => n.id === targetId);
+    const ok = await this.showConfirmDialog({
+      title: `Merge into "${target ? target.title : targetId}"?`,
+      message: `"${node.title}" is added to "${target ? target.title : targetId}" and then removed. A copy goes to "Recently deleted".`,
+      confirmText: 'Merge',
+      danger: false
+    });
+    if (!ok) return;
+    if (this.inspDirty) await this.saveCurrentNodeNotes();
+    this.discardInspectorEdits();
+    try {
+      const [result] = await this.runActions([{ action: 'merge_ideas', keep_id: targetId, remove_id: node.id }]);
+      this.showToast(this.actionText(result), result && result.ok ? 'success' : 'error');
+      await this.loadGraphData();
+      if (result && result.ok && this.graph3d) this.graph3d.focusOnNode(targetId);
+    } catch (err) {
+      this.showToast(`Merge failed: ${err.message}`, 'error');
+    }
+  }
+
+  async openNoteExternally() {
+    if (!this.selectedNode) return;
+    if (this.inspDirty) await this.saveCurrentNodeNotes();
+    try {
+      const resp = await fetch(`/api/ideas/${encodeURIComponent(this.selectedNode.id)}/open`, { method: 'POST' });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+      this.showToast(`Opened ${this.selectedNode.id}.md in your editor`, 'info');
+    } catch (err) {
+      this.showToast(`Could not open the file: ${err.message}`, 'error');
+    }
+  }
+
+  /** All projects regardless of the active category filter. */
+  async fetchAllIdeas() {
+    try {
+      const resp = await fetch('/api/ideas');
+      return resp.ok ? await resp.json() : this.allNodes;
+    } catch (e) {
+      return this.allNodes;
+    }
+  }
+
+  // ---- Organize window: categories, tags, recently deleted ----
+
+  openManager(tab = this.managerTab) {
+    this.showModal(this.managerModalBackdrop, true);
+    this.renderManager(tab);
+  }
+
+  closeManager() {
+    this.showModal(this.managerModalBackdrop, false);
+  }
+
+  async renderManager(tab) {
+    this.managerTab = tab;
+    if (!this.managerModalBackdrop || !this.managerList) return;
+    this.managerModalBackdrop.querySelectorAll('.manager-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-tab') === tab);
+    });
+    this.managerList.innerHTML = '<div class="insp-hint">Loading…</div>';
+
+    if (tab === 'trash') {
+      this.managerHint.textContent = 'Deleted projects are kept here. Restoring brings back the note, BOM and its own links to projects that still exist.';
+      const items = await fetch('/api/trash').then(r => r.json()).catch(() => []);
+      if (this.managerTab !== tab) return;
+      this.managerList.innerHTML = items.length ? items.map(t => `
+        <div class="manager-row trash-row">
+          <div>
+            <div class="manager-trash-title">${escHtml(t.title)}</div>
+            <div class="manager-count">📁 ${escHtml(t.category || 'General')} · deleted ${escHtml(new Date(t.deleted_at).toLocaleString())}</div>
+          </div>
+          <button class="btn-action btn-sm" data-file="${escHtml(t.file)}">↩ Restore</button>
+        </div>
+      `).join('') : '<div class="insp-hint">Nothing deleted yet.</div>';
+      this.managerList.querySelectorAll('button[data-file]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          const id = await this.restoreFromTrash(btn.getAttribute('data-file'));
+          if (id) this.renderManager('trash');
+          else btn.disabled = false;
+        });
+      });
+      return;
+    }
+
+    const ideas = await this.fetchAllIdeas();
+    if (this.managerTab !== tab) return;
+    const counts = new Map();
+    ideas.forEach(i => {
+      const names = tab === 'categories' ? [i.category || 'General'] : (i.tags || []);
+      names.forEach(name => {
+        const key = name.trim().toLowerCase();
+        const entry = counts.get(key) || { name: name.trim(), count: 0 };
+        entry.count++;
+        counts.set(key, entry);
+      });
+    });
+    const rows = [...counts.values()].sort((a, b) => a.name.localeCompare(b.name));
+    this.managerHint.textContent = tab === 'categories'
+      ? 'Rename a category for all its projects. Renaming to an existing category merges the two.'
+      : 'Rename or remove a tag on every project that uses it. Renaming to an existing tag merges them.';
+    if (!rows.length) {
+      this.managerList.innerHTML = `<div class="insp-hint">No ${tab} yet.</div>`;
+      return;
+    }
+    this.managerList.innerHTML = rows.map(r => `
+      <div class="manager-row" data-name="${escHtml(r.name)}">
+        <span class="manager-dot" style="--dot: ${tab === 'categories' && this.graph3d && this.graph3d.getCategoryColor ? this.graph3d.getCategoryColor(r.name) : '#64748b'};"></span>
+        <input type="text" class="form-input" value="${escHtml(r.name)}" aria-label="New name">
+        <span class="manager-count">${r.count} project${r.count === 1 ? '' : 's'}</span>
+        <div class="manager-row-buttons">
+          <button class="btn-action btn-sm" data-do="rename" disabled>Rename</button>
+          ${tab === 'tags' ? '<button class="btn-action btn-sm bulk-danger" data-do="remove">Remove</button>' : ''}
+        </div>
+      </div>
+    `).join('');
+    this.managerList.querySelectorAll('.manager-row').forEach(row => {
+      const oldName = row.getAttribute('data-name');
+      const input = row.querySelector('input');
+      const renameBtn = row.querySelector('[data-do="rename"]');
+      const rename = () => this.renameTaxonomy(tab, oldName, input.value.trim());
+      input.addEventListener('input', () => { renameBtn.disabled = !input.value.trim() || input.value.trim() === oldName; });
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !renameBtn.disabled) rename(); });
+      renameBtn.addEventListener('click', rename);
+      const removeBtn = row.querySelector('[data-do="remove"]');
+      if (removeBtn) removeBtn.addEventListener('click', () => this.renameTaxonomy(tab, oldName, ''));
+    });
+  }
+
+  async renameTaxonomy(tab, from, to) {
+    if (tab === 'tags' && !to) {
+      const ok = await this.showConfirmDialog({ title: `Remove tag "${from}"?`, message: `The tag is removed from every project that has it.`, confirmText: 'Remove tag', danger: true });
+      if (!ok) return;
+    }
+    if (this.inspDirty) await this.saveCurrentNodeNotes();
+    try {
+      const action = tab === 'categories' ? 'rename_category' : 'rename_tag';
+      const [result] = await this.runActions([{ action, from, to }]);
+      this.showToast(this.actionText(result), result && result.ok ? 'success' : 'error');
+      if (tab === 'categories' && this.activeCategory && this.activeCategory.toLowerCase() === from.toLowerCase()) {
+        this.activeCategory = to;
+      }
+      await this.loadGraphData();
+      this.renderManager(tab);
+    } catch (err) {
+      this.showToast(`Rename failed: ${err.message}`, 'error');
+    }
+  }
+
+  /** Restores a trashed note; returns the restored project's id. */
+  async restoreFromTrash(file) {
+    try {
+      const resp = await fetch('/api/trash/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+      this.showToast(this.actionText(data), 'success');
+      await this.loadGraphData();
+      if (this.modals && this.modals.loadBomSummary) this.modals.loadBomSummary();
+      return data.id;
+    } catch (err) {
+      this.showToast(`Restore failed: ${err.message}`, 'error');
+      return null;
+    }
+  }
+
+  // ---- Bulk edits of the multi-selection ----
+
+  async bulkUpdate(makeAction, label) {
+    const ids = [...this.selectedNodeIds];
+    if (!ids.length) return;
+    if (this.inspDirty) await this.saveCurrentNodeNotes();
+    try {
+      const results = await this.runActions(ids.map(makeAction));
+      const failed = results.filter(r => !r.ok);
+      this.showToast(failed.length ? `${label}: ${failed.length} of ${ids.length} failed (${this.actionText(failed[0])})` : `${label} for ${ids.length} project${ids.length === 1 ? '' : 's'}`, failed.length ? 'error' : 'success');
+      await this.loadGraphData();
+    } catch (err) {
+      this.showToast(`${label} failed: ${err.message}`, 'error');
+    }
+  }
+
+  async bulkDelete() {
+    const ids = [...this.selectedNodeIds];
+    if (!ids.length) return;
+    // Name them: the selection can include the project that was open when multi-select started
+    const titles = ids.map(id => (this.allNodes.find(n => n.id === id) || { title: id }).title);
+    const listed = titles.slice(0, 8).join(', ') + (titles.length > 8 ? ` and ${titles.length - 8} more` : '');
+    const ok = await this.showConfirmDialog({
+      title: `Delete ${ids.length} project${ids.length === 1 ? '' : 's'}?`,
+      message: `${listed}. They can be restored from "Recently deleted" (⚙ next to the categories).`,
+      confirmText: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
+    if (this.selectedNode && ids.includes(this.selectedNode.id)) {
+      this.discardInspectorEdits();
+      this.closeInspector(false);
+    }
+    try {
+      const results = await this.runActions(ids.map(id => ({ action: 'delete_idea', id })));
+      const done = results.filter(r => r.ok).length;
+      this.deselectAllNodes();
+      this.showToast(`Deleted ${done} of ${ids.length} projects`, done === ids.length ? 'info' : 'error', {
+        label: 'Open trash', onClick: () => this.openManager('trash')
+      });
+      await this.loadGraphData();
+      if (this.modals && this.modals.loadBomSummary) this.modals.loadBomSummary();
+    } catch (err) {
+      this.showToast(`Delete failed: ${err.message}`, 'error');
+    }
   }
 
   async loadGraphData() {
@@ -575,7 +1032,8 @@ class IdeaMindmapApp {
       return;
     }
 
-    const switching = !this.selectedNode || this.selectedNode.id !== node.id;
+    const previous = this.selectedNode;
+    const switching = !previous || previous.id !== node.id;
     if (switching) this.flushInspectorSave(); // save edits of the project being left
 
     this.selectedNode = node;
@@ -585,12 +1043,15 @@ class IdeaMindmapApp {
       this.inspDirty = false;
       this.fillInspectorFields(node);
       if (switching) this.setSaveStatus('All changes saved', '');
+      this.renderNodeBom(node.bom || []);
     } else {
-      // Refreshed data for the same project while the user is typing: keep their edits
+      // Refreshed data for the same project while the user is typing: keep their edits,
+      // including BOM edits, and leave the BOM fields alone so focus is not lost
       this.collectInspectorEdits(node);
+      if (previous !== node) node.bom = previous.bom;
+      if (this.inspBomCount) this.inspBomCount.textContent = (node.bom || []).length ? String(node.bom.length) : '';
     }
 
-    this.renderNodeBom(node.bom || []);
     this.renderNodeConnections(node.id);
     this.renderNetworkReach(node);
     this.fetchAndRenderSimilarities(node.id);
@@ -610,6 +1071,8 @@ class IdeaMindmapApp {
     if (this.inspCategoryInput) this.inspCategoryInput.value = node.category || 'General';
     if (this.inspTitleInput) this.inspTitleInput.value = node.title || node.name || '';
     if (this.inspTagsInput) this.inspTagsInput.value = (node.tags || []).join(', ');
+    if (this.inspDescInput) this.inspDescInput.value = node.description || '';
+    this.toggleInspectorMenu(false);
 
     if (this.inspMarkdownTextarea) {
       const md = node.content_markdown || `# ${node.title}\n\n${node.description || ''}\n`;
@@ -669,6 +1132,7 @@ class IdeaMindmapApp {
       const tagsStr = this.inspTagsInput.value.trim();
       node.tags = tagsStr ? tagsStr.split(',').map(t => t.trim()).filter(Boolean) : [];
     }
+    if (this.inspDescInput) node.description = this.inspDescInput.value.trim();
     if (this.inspMarkdownTextarea) node.content_markdown = this.inspMarkdownTextarea.value;
   }
 
@@ -694,7 +1158,7 @@ class IdeaMindmapApp {
 
   /** Applies saved fields to the graph's copies of the project so labels and colors update without a reload. */
   syncNodeToGraph(node) {
-    const fields = ['title', 'name', 'category', 'status', 'tags', 'content_markdown', 'bom'];
+    const fields = ['title', 'name', 'category', 'status', 'description', 'tags', 'content_markdown', 'bom'];
     const copies = [this.allNodes.find(n => n.id === node.id)];
     if (this.graph3d && this.graph3d.graph) {
       copies.push(...this.graph3d.graph.graphData().nodes.filter(n => n.id === node.id));
@@ -976,6 +1440,7 @@ class IdeaMindmapApp {
         }
       }
       this.syncNodeToGraph(node);
+      if (this.modals && this.modals.loadBomSummary) this.modals.loadBomSummary();
       return true;
     } catch (err) {
       if (isShown()) this.setSaveStatus(`Save failed: ${err.message}`, 'error');
@@ -993,32 +1458,47 @@ class IdeaMindmapApp {
       return;
     }
 
-    const html = bomItems.map((b, idx) => {
+    // Parts used by other projects too (bulk-buy candidates)
+    const sharedNames = new Set();
+    this.allNodes.forEach(n => {
+      if (!this.selectedNode || n.id === this.selectedNode.id) return;
+      (n.bom || []).forEach(x => sharedNames.add((x.item || '').trim().toLowerCase()));
+    });
+
+    this.inspBomList.innerHTML = bomItems.map((b, idx) => {
+      const shared = sharedNames.has((b.item || '').trim().toLowerCase());
       return `
-        <div class="bom-item-card">
-          <div class="bom-item-info">
-            <div class="bom-item-title">
-              <span class="bom-qty-chip">x${b.qty || 1}</span>
-              ${escHtml(b.item)}
-            </div>
-            ${b.notes ? `<div class="bom-item-notes">${escHtml(b.notes)}</div>` : ''}
-          </div>
-          <button class="panel-close-btn btn-delete-bom" data-idx="${idx}" title="Remove Part" style="width: 24px; height: 24px;">×</button>
+        <div class="bom-edit-row ${shared ? 'is-shared' : ''}" data-idx="${idx}">
+          <input type="number" class="bom-edit-qty" data-field="qty" min="1" value="${b.qty || 1}" aria-label="Quantity" title="Quantity">
+          <input type="text" class="bom-edit-item" data-field="item" value="${escHtml(b.item)}" aria-label="Part name" title="${shared ? 'Also used by other projects' : 'Part name'}">
+          <button class="panel-icon-btn btn-delete-bom" title="Remove part">
+            <svg style="width: 14px; height: 14px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+          </button>
+          <input type="text" class="bom-edit-notes" data-field="notes" value="${escHtml(b.notes || '')}" placeholder="${shared ? '⚡ shared with other projects · notes / supplier link' : 'Notes / supplier link'}" aria-label="Notes">
         </div>
       `;
     }).join('');
 
-    this.inspBomList.innerHTML = html;
-
-    const delBtns = this.inspBomList.querySelectorAll('.btn-delete-bom');
-    delBtns.forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const idx = parseInt(btn.getAttribute('data-idx'), 10);
+    this.inspBomList.querySelectorAll('.bom-edit-row').forEach(row => {
+      const idx = parseInt(row.getAttribute('data-idx'), 10);
+      row.querySelectorAll('input').forEach(input => {
+        input.addEventListener('input', () => {
+          const item = this.selectedNode && this.selectedNode.bom[idx];
+          if (!item) return;
+          const field = input.getAttribute('data-field');
+          if (field === 'qty') item.qty = Math.max(1, parseInt(input.value, 10) || 1);
+          else if (field === 'item') {
+            if (!input.value.trim()) return; // keep the old name while the field is empty
+            item.item = input.value.trim();
+          } else item.notes = input.value;
+          this.markInspectorDirty();
+        });
+      });
+      row.querySelector('.btn-delete-bom').addEventListener('click', () => {
         this.selectedNode.bom.splice(idx, 1);
         this.renderNodeBom(this.selectedNode.bom);
-        await this.saveCurrentNodeNotes();
-        await this.modals.loadBomSummary();
-        await this.loadGraphData();
+        this.markInspectorDirty();
+        this.saveCurrentNodeNotes();
       });
     });
   }
@@ -1092,9 +1572,14 @@ class IdeaMindmapApp {
             ${descriptions.map(d => `<div class="conn-item-desc">${escHtml(d)}</div>`).join('')}
             ${parts ? `<div class="conn-item-parts">⚡ Shared: ${escHtml(parts)}</div>` : ''}
           </div>
-          <button class="panel-icon-btn btn-delete-edge" data-other="${escHtml(otherId)}" title="Remove this connection">
-            <svg style="width: 14px; height: 14px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-          </button>
+          <div class="conn-item-actions">
+            <button class="panel-icon-btn btn-edit-edge" data-other="${escHtml(otherId)}" title="Edit this connection">
+              <svg style="width: 14px; height: 14px; fill: currentColor;" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+            </button>
+            <button class="panel-icon-btn btn-delete-edge" data-other="${escHtml(otherId)}" title="Remove this connection">
+              <svg style="width: 14px; height: 14px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+            </button>
+          </div>
         </div>
       `;
     }).join('');
@@ -1102,12 +1587,74 @@ class IdeaMindmapApp {
     this.inspOutgoingList.querySelectorAll('.conn-jump').forEach(elem => {
       elem.addEventListener('click', () => this.graph3d.focusOnNode(elem.getAttribute('data-target')));
     });
+    this.inspOutgoingList.querySelectorAll('.btn-edit-edge').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const otherId = btn.getAttribute('data-other');
+        this.openConnectionEditor(btn.closest('.conn-item'), nodeId, otherId, byProject.get(otherId));
+      });
+    });
     this.inspOutgoingList.querySelectorAll('.btn-delete-edge').forEach(btn => {
       // The backend removes the link in both directions
       btn.addEventListener('click', async () => {
         await this.deleteConnection(nodeId, btn.getAttribute('data-other'));
       });
     });
+  }
+
+  /** Inline editor for a connection: relationship (with direction where it matters) and notes. */
+  openConnectionEditor(card, nodeId, otherId, links) {
+    if (!card || card.querySelector('.conn-edit-form')) return;
+    const first = links[0];
+    const type = first.e.relation_type || 'related';
+    const current = (type === 'depends_on' || type === 'subproject') ? `${type}:${first.isSource ? 'out' : 'in'}` : type;
+    const notes = [...new Set(links.map(l => l.e.description).filter(Boolean))].join(' · ');
+    const form = document.createElement('div');
+    form.className = 'conn-edit-form';
+    form.innerHTML = `
+      <select class="form-select" aria-label="Relationship">
+        <option value="shared_bom">⚡ Shared BOM parts</option>
+        <option value="synergy">✨ Synergy &amp; integration</option>
+        <option value="related">💡 Related concept</option>
+        <option value="depends_on:out">🔗 This project depends on it</option>
+        <option value="depends_on:in">🔗 It depends on this project</option>
+        <option value="subproject:out">📂 It is a sub-project of this one</option>
+        <option value="subproject:in">📂 This is a sub-project of it</option>
+      </select>
+      <input type="text" class="form-input" placeholder="Notes / shared hardware" aria-label="Connection notes">
+      <div class="conn-edit-buttons">
+        <button class="btn-action btn-sm" data-do="cancel">Cancel</button>
+        <button class="btn-action btn-primary btn-sm" data-do="save">Save</button>
+      </div>
+    `;
+    const select = form.querySelector('select');
+    const input = form.querySelector('input');
+    select.value = current;
+    input.value = notes;
+    card.querySelector('.conn-item-main').appendChild(form);
+    input.focus();
+
+    form.querySelector('[data-do="cancel"]').addEventListener('click', () => form.remove());
+    const save = async () => {
+      const [rel, dir] = select.value.split(':');
+      const outgoing = dir !== 'in';
+      const parts = [...new Set(links.flatMap(l => l.e.shared_parts || []))];
+      const weight = Math.max(...links.map(l => l.e.weight || 0.5));
+      try {
+        // Replace both stored directions with a single link
+        const results = await this.runActions([
+          { action: 'remove_connection', source: nodeId, target: otherId },
+          { action: 'add_connection', source: outgoing ? nodeId : otherId, target: outgoing ? otherId : nodeId,
+            relation_type: rel, description: input.value.trim(), weight, shared_parts: parts }
+        ]);
+        const failed = results.find(r => !r.ok);
+        this.showToast(failed ? this.actionText(failed) : 'Connection updated', failed ? 'error' : 'success');
+        await this.loadGraphData();
+      } catch (err) {
+        this.showToast(`Could not update the connection: ${err.message}`, 'error');
+      }
+    };
+    form.querySelector('[data-do="save"]').addEventListener('click', save);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
   }
 
   updateLinkDirectionHint() {
@@ -1369,7 +1916,7 @@ class IdeaMindmapApp {
 
     const confirmed = await this.showConfirmDialog({
       title: `Delete '${ideaTitle}'?`,
-      message: `Are you sure you want to permanently delete ideas/${ideaId}.md and all its connections?`,
+      message: `Delete ideas/${ideaId}.md and its connections? You can restore it from "Recently deleted" (⚙ next to the categories).`,
       confirmText: 'Delete Idea',
       danger: true
     });
@@ -1396,7 +1943,15 @@ class IdeaMindmapApp {
       const res = await resp.json();
 
       if (res.success) {
-        this.showToast(`Deleted '${ideaTitle}'.`, 'info');
+        this.showToast(`Deleted '${ideaTitle}'.`, 'info', {
+          label: 'Undo',
+          onClick: async () => {
+            const items = await fetch('/api/trash').then(r => r.json()).catch(() => []);
+            const entry = items.find(t => t.id === ideaId);
+            const restoredId = entry ? await this.restoreFromTrash(entry.file) : null;
+            if (restoredId && this.graph3d) this.graph3d.focusOnNode(restoredId);
+          }
+        });
         await this.loadGraphData();
         if (this.modals && this.modals.loadBomSummary) {
           await this.modals.loadBomSummary();
@@ -1412,13 +1967,20 @@ class IdeaMindmapApp {
     }
   }
 
-  openNewIdeaModal() {
+  openNewIdeaModal({ parent = null } = {}) {
     if (!this.newIdeaModalBackdrop) return;
+    // A sub-project is created as a normal project, then linked to its parent
+    this.pendingSubprojectParent = parent;
+    const modalTitle = this.newIdeaModalBackdrop.querySelector('.modal-title');
+    if (modalTitle) {
+      if (!this._newIdeaModalTitle) this._newIdeaModalTitle = modalTitle.textContent;
+      modalTitle.textContent = parent ? `New sub-project of "${parent.title}"` : this._newIdeaModalTitle;
+    }
     if (this.newIdeaTitleInput) this.newIdeaTitleInput.value = '';
     if (this.newIdeaDescInput) this.newIdeaDescInput.value = '';
     if (this.newIdeaTagsInput) this.newIdeaTagsInput.value = '';
     if (this.newIdeaCategoryInput) {
-      this.newIdeaCategoryInput.value = (this.activeCategory && this.activeCategory !== 'all') ? this.activeCategory : '';
+      this.newIdeaCategoryInput.value = parent ? (parent.category || '') : ((this.activeCategory && this.activeCategory !== 'all') ? this.activeCategory : '');
     }
     if (this.newIdeaStatusSelect) this.newIdeaStatusSelect.value = 'concept';
 
@@ -1456,7 +2018,12 @@ class IdeaMindmapApp {
     const tagsRaw = (this.newIdeaTagsInput && this.newIdeaTagsInput.value.trim()) || '';
     const tags = tagsRaw ? tagsRaw.split(',').map(t => t.trim()).filter(Boolean) : [];
 
-    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `project-${Date.now()}`;
+    // Never reuse an existing id: saving would overwrite that project
+    const base = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `project-${Date.now()}`;
+    const taken = new Set((await this.fetchAllIdeas()).map(n => n.id));
+    let slug = base;
+    for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+    const parent = this.pendingSubprojectParent;
 
     const newIdea = {
       id: slug,
@@ -1480,7 +2047,11 @@ class IdeaMindmapApp {
 
       if (res.success) {
         this.closeNewIdeaModal();
-        this.showToast(`Created project '${title}' in '${category}'!`, 'success');
+        this.pendingSubprojectParent = null;
+        if (parent) {
+          await this.runActions([{ action: 'add_connection', source: parent.id, target: slug, relation_type: 'subproject', weight: 0.9, description: `Part of ${parent.title}` }]);
+        }
+        this.showToast(parent ? `Created sub-project '${title}' of '${parent.title}'` : `Created project '${title}' in '${category}'!`, 'success');
         await this.loadGraphData();
         const created = this.allNodes.find(n => n.id === slug);
         if (created) {
@@ -1564,18 +2135,30 @@ class IdeaMindmapApp {
     this.showToast('Mindmap exported as JSON!', 'success');
   }
 
-  showToast(message, type = 'info') {
+  showToast(message, type = 'info', action = null) {
     if (!this.toastContainer) return;
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
-    toast.textContent = message;
+    const text = document.createElement('span');
+    text.textContent = message;
+    toast.appendChild(text);
+    if (action) {
+      const btn = document.createElement('button');
+      btn.className = 'toast-action';
+      btn.textContent = action.label;
+      btn.addEventListener('click', () => {
+        toast.remove();
+        action.onClick();
+      });
+      toast.appendChild(btn);
+    }
 
     this.toastContainer.appendChild(toast);
     setTimeout(() => {
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(10px)';
       setTimeout(() => toast.remove(), 300);
-    }, 3500);
+    }, action ? 7000 : 3500);
   }
 
   toggleMultiSelectMode(forcedState = null) {
@@ -1662,6 +2245,7 @@ class IdeaMindmapApp {
       const inSelection = !!(this.selectedNode && this.selectedNodeIds.has(this.selectedNode.id));
       this.btnToggleAddToSelection.setAttribute('aria-pressed', String(inSelection));
       this.btnToggleAddToSelection.title = inSelection ? 'Remove from multi-selection' : 'Add to multi-selection';
+      if (this.btnToggleAddToSelectionText) this.btnToggleAddToSelectionText.textContent = this.btnToggleAddToSelection.title;
     }
     if (this.btnInspectorDeselectAll) {
       this.btnInspectorDeselectAll.style.display = (count > 0) ? 'inline-flex' : 'none';

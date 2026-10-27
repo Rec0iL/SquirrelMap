@@ -17,6 +17,8 @@ import shutil
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+import yaml
+
 from backend import database
 from backend.models import IdeaEdge, IdeaNode, BOMItem
 
@@ -33,9 +35,11 @@ To perform changes, end your reply with ONE fenced block of JSON actions. Squirr
    "bom": [{"item": "Part", "qty": 1, "notes": ""}],          // replaces the whole BOM
    "add_bom": [{"item": "Part", "qty": 2, "notes": ""}],      // adds / increases quantity
    "remove_bom": ["Part name"]},
-  {"action": "add_connection", "source": "<id>", "target": "<id>", "relation_type": "synergy|shared_bom|depends_on|subproject|related", "weight": 0.5, "description": "why"},
+  {"action": "add_connection", "source": "<id>", "target": "<id>", "relation_type": "synergy|shared_bom|depends_on|subproject|related", "weight": 0.5, "description": "why", "shared_parts": ["Part"]},
   {"action": "remove_connection", "source": "<id>", "target": "<id>"},
-  {"action": "merge_ideas", "keep_id": "<id>", "remove_id": "<id>"}   // moves BOM items/tags/connections of remove_id into keep_id, then deletes remove_id
+  {"action": "merge_ideas", "keep_id": "<id>", "remove_id": "<id>"},  // moves note/BOM/tags/connections of remove_id into keep_id, then deletes remove_id
+  {"action": "rename_category", "from": "Old Category", "to": "New Category"},  // every project in the category; an existing name merges them
+  {"action": "rename_tag", "from": "old-tag", "to": "new-tag"}   // on every project; "to": "" removes the tag
 ]
 ```
 Rules: the block must be strictly valid JSON (no comments, no trailing commas). Use the exact project ids from the PROJECT INDEX. Only include fields you want to change. Use the block only when the user asked for a change.
@@ -96,12 +100,30 @@ def _resolve(ref: Any):
     return None
 
 
+def _split_frontmatter(raw: str) -> Tuple[Dict[str, Any], str]:
+    parts = re.split(r"^---\s*$", raw, maxsplit=2, flags=re.MULTILINE)
+    if raw.startswith("---") and len(parts) >= 3:
+        return yaml.safe_load(parts[1]) or {}, parts[2]
+    return {}, raw
+
+
 def _trash(idea_id: str):
     src = os.path.join(database.IDEAS_DIR, f"{idea_id}.md")
-    if os.path.isfile(src):
-        trash_dir = os.path.join(os.path.dirname(database.IDEAS_DIR), "trash")
-        os.makedirs(trash_dir, exist_ok=True)
-        shutil.copy2(src, os.path.join(trash_dir, f"{idea_id}.{datetime.now().strftime('%Y%m%d-%H%M%S')}.md"))
+    if not os.path.isfile(src):
+        return
+    trash_dir = os.path.join(os.path.dirname(database.IDEAS_DIR), "trash")
+    os.makedirs(trash_dir, exist_ok=True)
+    dest = os.path.join(trash_dir, f"{idea_id}.{datetime.now().strftime('%Y%m%d-%H%M%S')}.md")
+    shutil.copy2(src, dest)
+    # Links from other projects live in their notes and are removed on delete; keep them for a restore
+    incoming = [e for e in database.get_all_edges() if e.target == idea_id and e.source != idea_id]
+    if incoming:
+        with open(dest, encoding="utf-8") as f:
+            front, body = _split_frontmatter(f.read())
+        front["incoming_connections"] = [{"source": e.source, "relation": e.relation_type, "notes": e.description or "",
+                                          "shared_parts": e.shared_parts, "weight": e.weight} for e in incoming]
+        with open(dest, "w", encoding="utf-8") as f:
+            f.write(f"---\n{yaml.dump(front, sort_keys=False, allow_unicode=True)}---{body}")
 
 
 def _bom_from(items: Any) -> List[BOMItem]:
@@ -192,7 +214,9 @@ def _do_connect(a):
         w = min(1.0, max(0.0, float(a.get("weight", 0.5))))
     except (TypeError, ValueError):
         w = 0.5
-    database.insert_edge(IdeaEdge(source=s.id, target=t.id, weight=w, relation_type=rel, description=str(a.get("description", "") or "")))
+    parts = [str(x) for x in a.get("shared_parts") or [] if str(x).strip()] if isinstance(a.get("shared_parts"), list) else []
+    database.insert_edge(IdeaEdge(source=s.id, target=t.id, weight=w, relation_type=rel,
+                                  description=str(a.get("description", "") or ""), shared_parts=parts))
     return True, f"Connected **{s.title}** -> **{t.title}** ({rel})"
 
 
@@ -218,6 +242,9 @@ def _do_merge(a):
         else:
             keep.bom.append(b)
     keep.tags = list(dict.fromkeys(keep.tags + gone.tags))
+    gone_note = re.sub(r"^#\s+.*\n", "", (gone.content_markdown or "").strip(), count=1).strip()
+    if gone_note:
+        keep.content_markdown = f"{(keep.content_markdown or '').rstrip()}\n\n## Merged from {gone.title}\n\n{gone_note}\n"
     edges = database.get_all_edges()
     database.save_or_update_idea(keep)
     for e in edges:
@@ -231,13 +258,113 @@ def _do_merge(a):
     return True, f"Merged **{gone.title}** into **{keep.title}**"
 
 
+def _do_rename_category(a):
+    old, new = str(a.get("from") or "").strip(), str(a.get("to") or "").strip()
+    if not old or not new:
+        return False, "rename_category: 'from' and 'to' are required"
+    changed = [i for i in database.get_all_ideas() if i.category.strip().lower() == old.lower()]
+    if not changed:
+        return False, f"rename_category: no projects in category '{old}'"
+    for idea in changed:
+        idea.category = new
+        database.save_or_update_idea(idea)
+    return True, f"Moved {len(changed)} project{'s' if len(changed) != 1 else ''} from category **{old}** to **{new}**"
+
+
+def _do_rename_tag(a):
+    old, new = str(a.get("from") or "").strip(), str(a.get("to") or "").strip()
+    if not old:
+        return False, "rename_tag: 'from' is required"
+    changed = [i for i in database.get_all_ideas() if any(t.strip().lower() == old.lower() for t in i.tags)]
+    if not changed:
+        return False, f"rename_tag: no projects tagged '{old}'"
+    for idea in changed:
+        tags = [new if t.strip().lower() == old.lower() else t for t in idea.tags]
+        idea.tags = list(dict.fromkeys(t for t in tags if t))
+        database.save_or_update_idea(idea)
+    what = f"renamed to **{new}**" if new else "removed"
+    return True, f"Tag **{old}** {what} on {len(changed)} project{'s' if len(changed) != 1 else ''}"
+
+
 HANDLERS = {
     "delete_idea": _do_delete,
     "update_idea": _do_update,
     "add_connection": _do_connect,
     "remove_connection": _do_disconnect,
     "merge_ideas": _do_merge,
+    "rename_category": _do_rename_category,
+    "rename_tag": _do_rename_tag,
 }
+
+
+# ---------------------------------------------------------------------------
+# Trash: deleted projects (by the user or the agent) can be restored
+# ---------------------------------------------------------------------------
+
+def trash_dir() -> str:
+    return os.path.join(os.path.dirname(database.IDEAS_DIR), "trash")
+
+
+def trash_idea(idea_id: str) -> bool:
+    """Deletes a project after keeping a copy of its note in the trash folder."""
+    _trash(idea_id)
+    return database.delete_idea(idea_id)
+
+
+def list_trash() -> List[Dict[str, Any]]:
+    folder = trash_dir()
+    if not os.path.isdir(folder):
+        return []
+    out = []
+    for name in os.listdir(folder):
+        m = re.match(r"^(.+)\.(\d{8}-\d{6})\.md$", name)
+        if not m:
+            continue
+        data = database.parse_markdown_file(os.path.join(folder, name)) or {}
+        deleted = datetime.strptime(m.group(2), "%Y%m%d-%H%M%S").isoformat()
+        out.append({"file": name, "id": m.group(1), "title": data.get("title") or m.group(1),
+                    "category": data.get("category", ""), "deleted_at": deleted})
+    return sorted(out, key=lambda x: x["deleted_at"], reverse=True)
+
+
+def restore_from_trash(file_name: str) -> Tuple[bool, str, Optional[str]]:
+    """Restores a trashed note (with its own links to projects that still exist). Returns (ok, message, id)."""
+    name = os.path.basename(file_name or "")
+    path = os.path.join(trash_dir(), name)
+    if not name.endswith(".md") or not os.path.isfile(path):
+        return False, "Trash entry not found", None
+    data = database.parse_markdown_file(path)
+    if not data:
+        return False, "Could not read the trashed note", None
+    idea_id = data["id"]
+    if database.get_idea_by_id(idea_id):  # the id was taken again meanwhile
+        n = 2
+        while database.get_idea_by_id(f"{idea_id}-{n}"):
+            n += 1
+        idea_id = f"{idea_id}-{n}"
+    idea = IdeaNode(id=idea_id, title=data["title"], category=data["category"], status=data["status"],
+                    description=data["description"], content_markdown=data["content_markdown"], tags=data["tags"],
+                    bom=[BOMItem(**b) for b in data["bom"]], created_at=str(data.get("created_at") or "") or None)
+    database.save_or_update_idea(idea)
+    with open(path, encoding="utf-8") as f:
+        incoming = _split_frontmatter(f.read())[0].get("incoming_connections") or []
+    links = [(idea_id, c.get("target"), c) for c in data.get("connections") or [] if isinstance(c, dict)]
+    links += [(c.get("source"), idea_id, c) for c in incoming if isinstance(c, dict)]
+    for source, target, c in links:
+        other = target if source == idea_id else source
+        if not other or not database.get_idea_by_id(other):
+            continue
+        rel = c.get("relation") or c.get("relation_type")
+        try:
+            weight = min(1.0, max(0.0, float(c.get("weight", 0.5))))
+        except (TypeError, ValueError):
+            weight = 0.5
+        database.insert_edge(IdeaEdge(source=source, target=target, weight=weight,
+                                      relation_type=rel if rel in ("shared_bom", "synergy", "depends_on", "subproject", "related") else "synergy",
+                                      description=str(c.get("notes") or c.get("description") or ""),
+                                      shared_parts=[str(x) for x in c.get("shared_parts") or []]))
+    os.remove(path)
+    return True, f"Restored **{idea.title}**", idea_id
 
 
 def save_new_projects(text: str) -> Tuple[List[IdeaNode], List[Tuple[bool, str]], List[Dict[str, Any]]]:

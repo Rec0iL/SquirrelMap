@@ -73,9 +73,50 @@ async def save_or_update_idea_endpoint(idea: IdeaNode):
 
 @app.delete("/api/ideas/{idea_id}")
 async def delete_idea_endpoint(idea_id: str):
-    success = database.delete_idea(idea_id)
+    # Same as the agent's deletes: a copy goes to the trash so it can be restored
+    success = agent_actions.trash_idea(idea_id)
     engine.reload_graph()
     return {"success": success}
+
+@app.post("/api/ideas/{idea_id}/open")
+async def open_idea_file_endpoint(idea_id: str):
+    """Opens the project's markdown file in the system's default editor (e.g. Obsidian, VS Code)."""
+    import subprocess
+    path = os.path.join(database.IDEAS_DIR, f"{os.path.basename(idea_id)}.md")
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Markdown file not found")
+    try:
+        if sys.platform.startswith("win"):
+            os.startfile(path)
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path],
+                             env=whisper_service._get_clean_subprocess_env(),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not open the file: {e}")
+    return {"success": True, "path": path}
+
+@app.post("/api/actions")
+async def run_actions_endpoint(payload: Dict[str, Any]):
+    """Runs the same commands the AI agent uses (update, merge, link, rename category/tag, delete)."""
+    actions = payload.get("actions")
+    if not isinstance(actions, list) or not actions:
+        raise HTTPException(status_code=400, detail="'actions' must be a non-empty list")
+    results = agent_actions.run_actions([a for a in actions if isinstance(a, dict)])
+    engine.reload_graph()
+    return {"success": all(ok for ok, _ in results), "results": [{"ok": ok, "message": msg} for ok, msg in results]}
+
+@app.get("/api/trash")
+async def list_trash_endpoint():
+    return agent_actions.list_trash()
+
+@app.post("/api/trash/restore")
+async def restore_trash_endpoint(payload: Dict[str, Any]):
+    ok, message, idea_id = agent_actions.restore_from_trash(str(payload.get("file", "")))
+    if not ok:
+        raise HTTPException(status_code=404, detail=message)
+    engine.reload_graph()
+    return {"success": True, "message": message, "id": idea_id}
 
 @app.post("/api/edges")
 async def create_edge_endpoint(edge: IdeaEdge):
