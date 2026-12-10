@@ -9,7 +9,7 @@
     "start": "electron .",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",
-    "dist:linux": "electron-builder --linux deb rpm AppImage",
+    "dist:linux": "PATH=\"$PWD/packaging:$PATH\" electron-builder --linux deb rpm AppImage",
     "dist:win": "electron-builder --win nsis",
     "dist:mac": "electron-builder --mac dmg zip"
   },

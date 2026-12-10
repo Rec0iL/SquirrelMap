@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# rpmbuild shim for electron-builder's bundled fpm (1.9.x).
+#
+# fpm passes the build root as `--define "buildroot <dir>"`. rpmbuild >= 4.20 (Fedora 41+, Ubuntu 26.04+)
+# ignores that macro and stages files in its own BUILDROOT, so the RPM build fails with
+# "File not found". The `--buildroot <dir>` option works on old and new rpmbuild alike.
+# `npm run dist:linux` puts this folder first on PATH so fpm runs this script instead of rpmbuild.
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# The real rpmbuild: the first one on PATH that is not this script
+real=""
+IFS=: read -ra dirs <<< "$PATH"
+for d in "${dirs[@]}"; do
+  [ "$(cd "$d" 2>/dev/null && pwd)" = "$here" ] && continue
+  if [ -x "$d/rpmbuild" ]; then
+    real="$d/rpmbuild"
+    break
+  fi
+done
+if [ -z "$real" ]; then
+  echo "rpmbuild not found on PATH (install rpm-build / rpm)" >&2
+  exit 127
+fi
+
+args=()
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--define" ] && [[ "$2" == buildroot\ * ]]; then
+    args+=(--buildroot "${2#buildroot }")
+    shift 2
+  else
+    args+=("$1")
+    shift
+  fi
+done
+exec "$real" "${args[@]}"
