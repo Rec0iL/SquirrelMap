@@ -37,6 +37,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def revalidate_files(request: Request, call_next):
+    # Without this the browser may reuse an old index.html for days after an update (heuristic caching)
+    response = await call_next(request)
+    response.headers.setdefault("Cache-Control", "no-cache")
+    return response
+
 @app.get("/api/health")
 async def health():
     return {

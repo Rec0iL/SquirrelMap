@@ -250,6 +250,8 @@ async function createMainWindow() {
 
   try {
     await pollHealth(BACKEND_URL);
+    // Pages cached by an older version (before the backend sent no-cache) would otherwise survive an update
+    await mainWindow.webContents.session.clearCache();
     mainWindow.loadURL(BACKEND_URL);
   } catch (err) {
     console.error('Backend startup error:', err);
