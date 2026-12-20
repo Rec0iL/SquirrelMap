@@ -93,3 +93,14 @@ trash/
 
 # Oversized agent prompts (deleted after each call)
 .chat_prompts/
+
+# Agent chat settings (dev mode keeps them in the project folder)
+agent_settings.json
+agent_settings.json.tmp
+.agent_work/
+
+# Installed appearance plugins (dev mode keeps them in the project folder)
+plugins/
+gpu-backgrounds
+update-check.json
+no-update-check

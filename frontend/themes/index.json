@@ -1,0 +1,327 @@
+[
+ {
+  "id": "gruvbox-dark",
+  "file": "gruvbox-dark.json",
+  "name": "Gruvbox Dark",
+  "base": "dark",
+  "order": 10,
+  "swatch": [
+   "#282828",
+   "#1d2021",
+   "#83a598",
+   "#ebdbb2"
+  ]
+ },
+ {
+  "id": "gruvbox-light",
+  "file": "gruvbox-light.json",
+  "name": "Gruvbox Light",
+  "base": "light",
+  "order": 40,
+  "swatch": [
+   "#fbf1c7",
+   "#3c3836",
+   "#076678",
+   "#3c3836"
+  ]
+ },
+ {
+  "id": "solidcraft-95",
+  "file": "solidcraft-95.json",
+  "name": "SolidCraft 95",
+  "base": "light",
+  "order": 70,
+  "swatch": [
+   "#c0c0c0",
+   "#000080",
+   "#000080",
+   "#000000"
+  ]
+ },
+ {
+  "id": "1-bit",
+  "file": "1-bit.json",
+  "name": "1-bit",
+  "base": "light",
+  "order": 75,
+  "swatch": [
+   "#ffffff",
+   "#ffffff",
+   "#000000",
+   "#000000"
+  ]
+ },
+ {
+  "id": "1-bit-dark",
+  "file": "1-bit-dark.json",
+  "name": "1-bit Dark",
+  "base": "dark",
+  "order": 76,
+  "swatch": [
+   "#000000",
+   "#000000",
+   "#ffffff",
+   "#ffffff"
+  ]
+ },
+ {
+  "id": "platinum-9",
+  "file": "platinum-9.json",
+  "name": "Platinum 9",
+  "base": "light",
+  "order": 80,
+  "swatch": [
+   "#dddddd",
+   "#c5c5c5",
+   "#555599",
+   "#222222"
+  ]
+ },
+ {
+  "id": "cupertino",
+  "file": "cupertino.json",
+  "name": "Cupertino",
+  "base": "light",
+  "order": 90,
+  "swatch": [
+   "#ececec",
+   "#dcdcdc",
+   "#007aff",
+   "#262628"
+  ]
+ },
+ {
+  "id": "green-phosphor",
+  "file": "green-phosphor.json",
+  "name": "Green Phosphor",
+  "base": "dark",
+  "order": 100,
+  "swatch": [
+   "#061009",
+   "#020904",
+   "#4dff79",
+   "#8def9f"
+  ]
+ },
+ {
+  "id": "amber-phosphor",
+  "file": "amber-phosphor.json",
+  "name": "Amber Phosphor",
+  "base": "dark",
+  "order": 110,
+  "swatch": [
+   "#100b04",
+   "#090602",
+   "#ffbc48",
+   "#f3ca87"
+  ]
+ },
+ {
+  "id": "blueprint",
+  "file": "blueprint.json",
+  "name": "Blueprint",
+  "base": "dark",
+  "order": 120,
+  "swatch": [
+   "#0c223c",
+   "#07192f",
+   "#66ddff",
+   "#e3f0fa"
+  ]
+ },
+ {
+  "id": "one-dark",
+  "file": "one-dark.json",
+  "name": "One Dark",
+  "base": "dark",
+  "order": 130,
+  "swatch": [
+   "#21252b",
+   "#21252b",
+   "#61afef",
+   "#abb2bf"
+  ]
+ },
+ {
+  "id": "tokyo-night",
+  "file": "tokyo-night.json",
+  "name": "Tokyo Night",
+  "base": "dark",
+  "order": 140,
+  "swatch": [
+   "#1a1b26",
+   "#16161e",
+   "#7aa2f7",
+   "#c0caf5"
+  ]
+ },
+ {
+  "id": "solarized-light",
+  "file": "solarized-light.json",
+  "name": "Solarized Light",
+  "base": "light",
+  "order": 150,
+  "swatch": [
+   "#eee8d5",
+   "#fdf6e3",
+   "#268bd2",
+   "#586e75"
+  ]
+ },
+ {
+  "id": "solarized-dark",
+  "file": "solarized-dark.json",
+  "name": "Solarized Dark",
+  "base": "dark",
+  "order": 155,
+  "swatch": [
+   "#073642",
+   "#002b36",
+   "#268bd2",
+   "#93a1a1"
+  ]
+ },
+ {
+  "id": "nord",
+  "file": "nord.json",
+  "name": "Nord",
+  "base": "dark",
+  "order": 160,
+  "swatch": [
+   "#2e3440",
+   "#242933",
+   "#88c0d0",
+   "#eceff4"
+  ]
+ },
+ {
+  "id": "high-contrast",
+  "file": "high-contrast.json",
+  "name": "High Contrast",
+  "base": "dark",
+  "order": 170,
+  "swatch": [
+   "#000000",
+   "#000000",
+   "#00bfff",
+   "#ffffff"
+  ]
+ },
+ {
+  "id": "graphite",
+  "file": "graphite.json",
+  "name": "Graphite",
+  "base": "dark",
+  "order": 180,
+  "swatch": [
+   "#25272b",
+   "#1c1e21",
+   "#4aa3d8",
+   "#e0e2e5"
+  ]
+ },
+ {
+  "id": "nosferatu",
+  "file": "nosferatu.json",
+  "name": "Nosferatu",
+  "base": "dark",
+  "order": 190,
+  "swatch": [
+   "#282a36",
+   "#21222c",
+   "#bd93f9",
+   "#f8f8f2"
+  ]
+ },
+ {
+  "id": "catppuccin-mocha",
+  "file": "catppuccin-mocha.json",
+  "name": "Catppuccin Mocha",
+  "base": "dark",
+  "order": 200,
+  "swatch": [
+   "#1e1e2e",
+   "#181825",
+   "#cba6f7",
+   "#cdd6f4"
+  ]
+ },
+ {
+  "id": "okibi",
+  "file": "okibi.json",
+  "name": "Okibi",
+  "base": "dark",
+  "order": 210,
+  "swatch": [
+   "#15171a",
+   "#0f1113",
+   "#ff7c50",
+   "#e1e3e5"
+  ]
+ },
+ {
+  "id": "akari",
+  "file": "akari.json",
+  "name": "Akari",
+  "base": "light",
+  "order": 220,
+  "swatch": [
+   "#efece8",
+   "#e1ddd8",
+   "#c63a00",
+   "#13110e"
+  ]
+ },
+ {
+  "id": "clay",
+  "file": "clay.json",
+  "name": "Clay",
+  "base": "light",
+  "order": 230,
+  "swatch": [
+   "#f4eee3",
+   "#e6dfd3",
+   "#bf5634",
+   "#2a251f"
+  ]
+ },
+ {
+  "id": "clay-dark",
+  "file": "clay-dark.json",
+  "name": "Clay Dark",
+  "base": "dark",
+  "order": 240,
+  "swatch": [
+   "#221e1a",
+   "#1b1814",
+   "#e8845e",
+   "#ece6d9"
+  ]
+ },
+ {
+  "id": "cga",
+  "file": "cga.json",
+  "name": "CGA",
+  "base": "dark",
+  "order": 250,
+  "swatch": [
+   "#000000",
+   "#000000",
+   "#55ffff",
+   "#ffffff"
+  ]
+ },
+ {
+  "id": "onyx",
+  "file": "onyx.json",
+  "name": "Onyx",
+  "base": "dark",
+  "order": 260,
+  "swatch": [
+   "#2b2d2f",
+   "#1c1e20",
+   "#9eafbd",
+   "#dededc"
+  ]
+ }
+]

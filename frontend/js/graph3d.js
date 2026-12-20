@@ -59,7 +59,12 @@ class IdeaGraph3D {
     };
 
     this.onNodeSelectedCallback = null;
+    this.palette = {
+      selected: '#00f5ff', multi: '#06b6d4', hop1: '#00f5ff', hop2: '#10b981', hop3: '#a855f7',
+      dimNode: 'rgba(71, 85, 105, 0.2)', dimLink: 'rgba(255, 255, 255, 0.04)', light: false,
+    };
     this.init();
+    this.applyTheme();
   }
 
   init() {
@@ -67,19 +72,18 @@ class IdeaGraph3D {
       .backgroundColor('rgba(0,0,0,0)')
       .showNavInfo(false)
       .nodeLabel(node => {
-        const partsCount = (node.bom && node.bom.length) ? `${node.bom.length} BOM parts` : 'No BOM';
-        const statusIcon = node.status === 'completed' ? '🚀' : node.status === 'in-progress' ? '🛠️' : node.status === 'prototyping' ? '🔬' : '💡';
-        return `
-          <div style="background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(56, 189, 248, 0.4); padding: 8px 12px; border-radius: 8px; font-family: sans-serif; box-shadow: 0 4px 16px rgba(0,0,0,0.5);">
-            <div style="font-weight: 700; color: #f8fafc; font-size: 13px;">${statusIcon} ${node.title || node.name}</div>
-            <div style="font-size: 11px; color: #38bdf8; margin-top: 2px;">📁 ${node.category || 'General'} · ${partsCount}</div>
-            <div style="font-size: 10px; color: #94a3b8; margin-top: 4px; max-width: 220px;">${node.description || ''}</div>
-          </div>
-        `;
+        const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const parts = (node.bom && node.bom.length) ? `${node.bom.length} parts` : 'No parts';
+        const status = { 'in-progress': 'In progress' }[node.status] || (node.status || 'concept').replace(/^./, c => c.toUpperCase());
+        return `<div class="graph-tip"><div class="graph-tip-title">${esc(node.title || node.name)}</div>
+          <div class="graph-tip-sub">${esc(node.category || 'General')} · ${esc(status)} · ${parts}</div>
+          ${node.description ? `<div class="graph-tip-desc">${esc(node.description)}</div>` : ''}</div>`;
       })
       .nodeVal(node => this.getNodeVal(node))
       .nodeColor(node => this.getNodeColor(node))
       .nodeResolution(20)
+      // Projects often link in loops; the tree layouts should still draw them instead of giving up
+      .onDagError(() => {})
       .linkSource('source')
       .linkTarget('target')
       .linkColor(link => this.getLinkColor(link))
@@ -89,22 +93,21 @@ class IdeaGraph3D {
       .linkDirectionalArrowRelPos(1)
       .linkDirectionalArrowColor(link => this.getLinkColor(link))
       .linkLabel(link => {
-        const typeBadge = link.relation_type === 'shared_bom' ? '⚡ Shared BOM' : (link.relation_type || 'related').replace('_', ' ').toUpperCase();
-        const sharedText = (link.shared_parts && link.shared_parts.length) ? `<br><span style="color: #38bdf8;">Parts: ${link.shared_parts.join(', ')}</span>` : '';
-        let directionText = '';
-        if (this.isDirectedLink(link)) {
-          const title = end => (typeof end === 'object' ? (end.title || end.name || end.id) : end);
-          const verb = link.relation_type === 'depends_on' ? 'depends on' : 'has sub-project';
-          directionText = `<div style="color: #e2e8f0; margin-top: 2px;">${title(link.source)} ${verb} ${title(link.target)}</div>`;
-        }
-        return `
-          <div style="background: rgba(15, 23, 42, 0.9); padding: 6px 10px; border-radius: 6px; font-size: 11px; border: 1px solid rgba(255,255,255,0.1);">
-            <strong>${typeBadge}</strong>${directionText}${sharedText}
-            ${link.description ? `<div style="color: #94a3b8; font-size: 10px; margin-top: 2px;">${link.description}</div>` : ''}
-          </div>
-        `;
+        const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const names = { shared_bom: 'Shares parts', synergy: 'Synergy', related: 'Related', depends_on: 'Depends on', subproject: 'Sub-project' };
+        const title = end => (typeof end === 'object' ? (end.title || end.name || end.id) : end);
+        const direction = this.isDirectedLink(link)
+          ? `<div class="graph-tip-sub">${esc(title(link.source))} ${link.relation_type === 'depends_on' ? 'depends on' : 'has sub-project'} ${esc(title(link.target))}</div>` : '';
+        const parts = (link.shared_parts && link.shared_parts.length) ? `<div class="graph-tip-sub">Parts: ${esc(link.shared_parts.join(', '))}</div>` : '';
+        return `<div class="graph-tip"><div class="graph-tip-title">${names[link.relation_type] || esc(link.relation_type || 'Related')}</div>${direction}${parts}
+          ${link.description ? `<div class="graph-tip-desc">${esc(link.description)}</div>` : ''}</div>`;
       })
-      .onNodeClick(node => {
+      .onNodeClick((node, event) => {
+        // Shift/Ctrl/Cmd-click selects several projects without switching modes first
+        if (!this.isMultiSelectMode && event && (event.shiftKey || event.ctrlKey || event.metaKey) && this.onModifierClick) {
+          this.onModifierClick(node);
+          return;
+        }
         if (this.isMultiSelectMode) {
           this.toggleNodeInMultiSelect(node);
           this.selectNode(node, true);
@@ -119,6 +122,27 @@ class IdeaGraph3D {
       });
 
     this.setupWindowResize();
+  }
+
+  /** Colours from the theme engine (js/theme.js): selection, reach hops, link types, dimmed items. */
+  applyTheme() {
+    const r = window.Theme && Theme.resolved;
+    if (!r) return;
+    const t = r.tokens;
+    const light = Theme.current && Theme.current.base === 'light';
+    const rgba = (hex, a) => {
+      const c = Theme.parseColor(hex) || [128, 128, 128, 1];
+      return `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${a})`;
+    };
+    this.palette = {
+      selected: t.accent, multi: t.chip || t.accent, hop1: t.accent, hop2: t.agent_ok, hop3: t.form_accent,
+      dimNode: rgba(t.text_dim, 0.18), dimLink: rgba(t.text, light ? 0.08 : 0.05), light,
+    };
+    this.edgeColors = {
+      shared_bom: t.accent, synergy: t.form_accent, depends_on: t.warning, subproject: t.axis_z, related: t.text_dim,
+    };
+    this.categoryColors = {};  // recomputed for this theme's lightness
+    this.refreshStyles();
   }
 
   // Hop distance from the selected project over its connections. Links are followed both ways:
@@ -173,32 +197,32 @@ class IdeaGraph3D {
       hash = category.charCodeAt(i) + ((hash << 5) - hash);
     }
     const h = Math.abs(hash) % 360;
-    const color = `hsl(${h}, 75%, 60%)`;
+    const color = this.palette && this.palette.light ? `hsl(${h}, 65%, 42%)` : `hsl(${h}, 75%, 62%)`;
     this.categoryColors[category] = color;
     return color;
   }
 
   getNodeColor(node) {
     if (this.selectedNode && this.selectedNode.id === node.id) {
-      return '#00f5ff'; // Glowing electric cyan for active inspected node
+      return this.palette.selected;
     }
 
     if (this.selectedNodeIds && this.selectedNodeIds.has(node.id)) {
-      return '#06b6d4'; // Bright cyan for multi-selected nodes
+      return this.palette.multi;
     }
 
     if (this.nodeColorMode === 'reach' && this.selectedNode) {
       const hop = this.reachHops[node.id];
-      if (hop === 1) return '#00f5ff'; // Electric Cyan: directly connected
-      if (hop === 2) return '#10b981'; // Mint Green: 2 hops
-      if (hop === 3) return '#a855f7'; // Radiant Violet: 3 hops
-      return 'rgba(71, 85, 105, 0.2)'; // Dimmed: out of reach
+      if (hop === 1) return this.palette.hop1;
+      if (hop === 2) return this.palette.hop2;
+      if (hop === 3) return this.palette.hop3;
+      return this.palette.dimNode;
     }
 
     if (this.horizonMode && this.selectedNode) {
       const isNeighbor = this.isNeighbor(this.selectedNode.id, node.id);
       if (!isNeighbor && this.selectedNode.id !== node.id) {
-        return 'rgba(71, 85, 105, 0.15)'; // Dimmed
+        return this.palette.dimNode;
       }
     }
 
@@ -241,16 +265,16 @@ class IdeaGraph3D {
     if (this.selectedNode) {
       const hop = this.reachEdgeHops[edgeKey];
       if (hop !== undefined) {
-        if (hop <= 1) return '#00f5ff'; // Electric Cyan: direct links
-        if (hop === 2) return '#10b981'; // Mint Green: 2 hops
-        return '#a855f7';                // Radiant Violet: 3 hops
+        if (hop <= 1) return this.palette.hop1;
+        if (hop === 2) return this.palette.hop2;
+        return this.palette.hop3;
       }
-      return 'rgba(255, 255, 255, 0.04)'; // Dimmed links out of reach
+      return this.palette.dimLink;
     }
 
     if (this.horizonMode && this.selectedNode) {
       if (srcId !== this.selectedNode.id && tgtId !== this.selectedNode.id) {
-        return 'rgba(255, 255, 255, 0.03)';
+        return this.palette.dimLink;
       }
     }
 
@@ -388,24 +412,22 @@ class IdeaGraph3D {
   }
 
   focusOnNode(nodeId) {
-    const node = this.rawNodes.find(n => n.id === nodeId);
+    // The graph's own copy carries the layout position (x, y, z); rawNodes does not
+    const node = this.graph.graphData().nodes.find(n => n.id === nodeId);
     if (!node) return;
 
     this.selectNode(node);
 
-    // Smooth camera fly-to animation
-    const currentPos = this.graph.cameraPosition();
-    const distance = 160;
-    const ratio = distance / Math.hypot(node.x || 1, node.y || 1, node.z || 1);
-
+    // Fly to the node from the side the camera already looks from, far enough to see its neighbours
+    const c = this.graph.cameraPosition();
+    const p = { x: node.x || 0, y: node.y || 0, z: node.z || 0 };
+    const d = [c.x - p.x, c.y - p.y, c.z - p.z];
+    const len = Math.hypot(...d) || 1;
+    const distance = 260;
     this.graph.cameraPosition(
-      {
-        x: (node.x || 0) + (node.x || 1) * ratio * 0.4,
-        y: (node.y || 0) + 40,
-        z: (node.z || 0) + (node.z || 1) * ratio * 0.4
-      },
-      { x: node.x || 0, y: node.y || 0, z: node.z || 0 },
-      1500
+      { x: p.x + d[0] / len * distance, y: p.y + d[1] / len * distance, z: p.z + d[2] / len * distance },
+      p,
+      1200
     );
   }
 
@@ -472,6 +494,57 @@ class IdeaGraph3D {
   setNodeSizeMode(mode) {
     this.nodeSizeMode = mode;
     this.graph.nodeVal(node => this.getNodeVal(node));
+  }
+
+  /** Project names as text next to every node (an HTML layer kept in step with the camera). */
+  setShowLabels(on) {
+    this.showLabels = on;
+    if (!this.labelLayer) {
+      this.labelLayer = document.createElement('div');
+      this.labelLayer.className = 'node-labels';
+      this.labelLayer.setAttribute('aria-hidden', 'true');
+      this.container.appendChild(this.labelLayer);
+      this.labelEls = new Map();
+    }
+    this.labelLayer.hidden = !on;
+    if (on && !this._labelFrame) this.drawLabels();
+  }
+
+  drawLabels() {
+    if (!this.showLabels) { this._labelFrame = null; return; }
+    this._labelFrame = requestAnimationFrame(() => this.drawLabels());
+    if (document.hidden || !this.graph) return;
+    const nodes = this.graph.graphData().nodes;
+    const m = this.graph.camera().matrixWorldInverse.elements;
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    const seen = new Set();
+    for (const node of nodes) {
+      if (node.x === undefined) continue;
+      seen.add(node.id);
+      let el = this.labelEls.get(node.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'node-label';
+        this.labelLayer.appendChild(el);
+        this.labelEls.set(node.id, el);
+      }
+      const title = node.title || node.name || '';
+      if (el.textContent !== title) el.textContent = title;
+      // Camera-space depth: negative is in front of the camera
+      const depth = m[2] * node.x + m[6] * node.y + m[10] * (node.z || 0) + m[14];
+      const p = this.graph.graph2ScreenCoords(node.x, node.y, node.z || 0);
+      const visible = depth < 0 && p.x > -100 && p.x < w + 100 && p.y > -40 && p.y < h + 40;
+      el.style.display = visible ? '' : 'none';
+      if (!visible) continue;
+      el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y + 10)}px) translateX(-50%)`;
+      const dim = this.getNodeColor(node) === this.palette.dimNode;
+      const picked = (this.selectedNode && this.selectedNode.id === node.id) || this.selectedNodeIds.has(node.id);
+      el.classList.toggle('dim', dim);
+      el.classList.toggle('picked', !!picked);
+    }
+    for (const [id, el] of this.labelEls) {
+      if (!seen.has(id)) { el.remove(); this.labelEls.delete(id); }
+    }
   }
 
   setNodeColorMode(mode) {

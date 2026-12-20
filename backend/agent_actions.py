@@ -327,6 +327,19 @@ def list_trash() -> List[Dict[str, Any]]:
     return sorted(out, key=lambda x: x["deleted_at"], reverse=True)
 
 
+def empty_trash() -> int:
+    """Deletes every trashed note for good. Returns how many were removed."""
+    folder = trash_dir()
+    if not os.path.isdir(folder):
+        return 0
+    removed = 0
+    for name in os.listdir(folder):
+        if re.match(r"^(.+)\.(\d{8}-\d{6})\.md$", name):
+            os.remove(os.path.join(folder, name))
+            removed += 1
+    return removed
+
+
 def restore_from_trash(file_name: str) -> Tuple[bool, str, Optional[str]]:
     """Restores a trashed note (with its own links to projects that still exist). Returns (ok, message, id)."""
     name = os.path.basename(file_name or "")

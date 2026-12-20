@@ -10,7 +10,8 @@ async function safeJson(resp) {
 
 /**
  * chat.js - Integrated Multi-Agent Chat Interface for SquirrelMap
- * Supports switching between Antigravity (AGY), Claude, Codex, Ollama, OpenCode, and Custom Agents.
+ * Coding agents (Claude Code, Antigravity, OpenCode, Codex, ...) run over ACP (acp_chat.js); Ollama,
+ * OpenAI-compatible and custom endpoints over HTTP.
  * Supports embedded project cards inside the input field and rich context reference in chat bubbles.
  */
 
@@ -61,30 +62,24 @@ class McpChatManager {
 
     // Provider Config Sections
     this.sections = {
-      agy: document.getElementById('settingsSectionAgy'),
-      claude: document.getElementById('settingsSectionClaude'),
+      acp: document.getElementById('settingsSectionAcp'),
       codex: document.getElementById('settingsSectionCodex'),
       ollama: document.getElementById('settingsSectionOllama'),
-      opencode: document.getElementById('settingsSectionOpenCode'),
       custom: document.getElementById('settingsSectionCustom')
     };
 
     // Form inputs
     this.inputs = {
-      agyModel: document.getElementById('agyModelSelect'),
-      claudeModel: document.getElementById('claudeModelSelect'),
       codexModel: document.getElementById('codexModelInput'),
       codexApiKey: document.getElementById('codexApiKeyInput'),
       codexBaseUrl: document.getElementById('codexBaseUrlInput'),
       ollamaModel: document.getElementById('ollamaModelSelect'),
       ollamaEndpoint: document.getElementById('ollamaEndpointInput'),
-      openCodeModel: document.getElementById('openCodeModelInput'),
       customName: document.getElementById('customAgentNameInput'),
       customEndpoint: document.getElementById('customEndpointInput'),
       customApiKey: document.getElementById('customApiKeyInput'),
       customModel: document.getElementById('customModelInput')
     };
-    this.claudeStatusBadge = document.getElementById('claudeCliStatusBadge');
 
     this.history = [];
     // Persistent chat history: every conversation is saved in the backend and can be reopened or deleted
@@ -246,9 +241,9 @@ class McpChatManager {
     this.setupResize();
     this.appendWelcomeMessage();
     this.adjustTextareaHeight();
+    this.acp = new AcpChat(this);
     this.applyAgentConfigUI();
     this.fetchOllamaModels();
-    this.fetchClaudeModels();
   }
 
   // ================= AGENT CONFIG & SETTINGS MENU =================
@@ -257,24 +252,12 @@ class McpChatManager {
       const saved = localStorage.getItem('squirrelmap_agent_config');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed.provider === 'claude') {
-          const m = (parsed.model || '').toLowerCase();
-          if (m.includes('haiku')) parsed.model = 'haiku';
-          else if (m.includes('opus')) parsed.model = 'opus';
-          else parsed.model = 'sonnet';
-        } else if (parsed.provider === 'agy') {
-          const validAgy = [
-            'gemini-3.8-flash-low', 'gemini-3.8-flash-medium', 'gemini-3.8-flash-high',
-            'gemini-4-argon-low', 'gemini-4-argon-medium', 'gemini-4-argon-high',
-            'claude-sonnet-5-5-medium', 'claude-opus-5-5-high', 'gpt-oss-120b-medium'
-          ];
-          if (!validAgy.includes(parsed.model)) {
-            const m = (parsed.model || '').toLowerCase();
-            if (m.includes('sonnet')) parsed.model = 'claude-sonnet-5-5-medium';
-            else if (m.includes('opus')) parsed.model = 'claude-opus-5-5-high';
-            else if (m.includes('high')) parsed.model = 'gemini-3.8-flash-high';
-            else parsed.model = 'gemini-3.8-flash-low';
-          }
+        // The agy / claude / opencode CLIs became coding agents over ACP; their old model names don't carry over
+        const toAcp = { agy: 'antigravity', claude: 'claude', opencode: 'opencode' };
+        if (toAcp[parsed.provider]) {
+          parsed.agent = toAcp[parsed.provider];
+          parsed.provider = 'acp';
+          parsed.model = '';
         }
         return parsed;
       }
@@ -282,8 +265,9 @@ class McpChatManager {
       console.warn('Failed to parse agent config from localStorage', e);
     }
     return {
-      provider: 'agy',
-      model: 'gemini-3.8-flash-low',
+      provider: 'acp',
+      agent: '',
+      model: '',
       endpoint_url: '',
       api_key: ''
     };
@@ -300,39 +284,31 @@ class McpChatManager {
   }
 
   applyAgentConfigUI() {
-    const p = this.agentConfig.provider || 'agy';
-    const m = this.agentConfig.model || 'default';
-
+    const p = this.agentConfig.provider || 'acp';
     const providerNames = {
-      agy: 'AGY',
-      claude: 'Claude Code',
-      codex: 'OpenAI Codex',
+      acp: this.acp ? this.acp.agentName(this.agentConfig.agent) : 'Agent',
+      codex: 'OpenAI API',
       ollama: 'Local Ollama',
-      opencode: 'OpenCode',
       custom: this.agentConfig.custom_name || 'Custom Agent'
     };
-
-    const providerIcons = {
-      agy: '🤖',
-      claude: '🧠',
-      codex: '⚡',
-      ollama: '🦙',
-      opencode: '💻',
-      custom: '✨'
-    };
+    const providerIcons = { acp: '🤖', codex: '⚡', ollama: '🦙', custom: '✨' };
+    const m = p === 'acp' ? (this.acp && this.acp.currentModel()) || '' : (this.agentConfig.model || 'default');
 
     if (this.activeAgentIcon) this.activeAgentIcon.textContent = providerIcons[p] || '🤖';
+    const title = this.activeAgentBadge && this.activeAgentBadge.querySelector('.agent-title');
+    if (title) title.textContent = providerNames[p] || p;
     if (this.activeAgentLabel) {
-      const shortModel = m.replace('gemini-', '').replace('claude-', '').replace('latest', '');
-      this.activeAgentLabel.textContent = `${providerNames[p] || p}: ${shortModel}`;
+      this.activeAgentLabel.textContent = m || (p === 'acp' ? 'Coding agent' : '');
     }
 
     // Sync form values
     if (this.agentProviderSelect) this.agentProviderSelect.value = p;
-    if (this.inputs.agyModel && p === 'agy') this.inputs.agyModel.value = m;
-    if (this.inputs.claudeModel && p === 'claude') this.inputs.claudeModel.value = m;
     if (this.inputs.codexModel && p === 'codex') this.inputs.codexModel.value = m;
     if (this.inputs.ollamaModel && p === 'ollama') this.inputs.ollamaModel.value = m;
+    if (this.acp) {
+      this.acp.renderBar();
+      if (this.acp.btnAttach) this.acp.btnAttach.style.display = p === 'acp' ? '' : 'none';
+    }
     this.switchProviderSection(p);
   }
 
@@ -350,43 +326,16 @@ class McpChatManager {
     } else {
       this.closeHistory();
       this.settingsPanel.style.display = 'flex';
-      const p = this.agentConfig.provider || 'agy';
+      const p = this.agentConfig.provider || 'acp';
       if (this.agentProviderSelect) this.agentProviderSelect.value = p;
       this.switchProviderSection(p);
-      this.fetchClaudeModels();
+      this.acp.refreshSettings();
       this.fetchOllamaModels();
     }
   }
 
   closeSettings() {
     if (this.settingsPanel) this.settingsPanel.style.display = 'none';
-  }
-
-  async fetchClaudeModels() {
-    try {
-      const resp = await fetch('/api/ai/claude-models');
-      const data = await resp.json();
-      if (data.available) {
-        if (this.claudeStatusBadge) {
-          const v = data.version ? data.version.split('\n')[0] : 'Installed';
-          this.claudeStatusBadge.textContent = `✓ CLI Online (${v})`;
-          this.claudeStatusBadge.style.color = '#10b981';
-        }
-        if (data.models && data.models.length > 0 && this.inputs.claudeModel) {
-          const activeModel = this.agentConfig.provider === 'claude' ? (this.agentConfig.model || 'sonnet') : (this.inputs.claudeModel.value || 'sonnet');
-          this.inputs.claudeModel.innerHTML = data.models.map(m => `
-            <option value="${m.id}" ${m.id === activeModel ? 'selected' : ''}>${m.name}</option>
-          `).join('');
-        }
-      } else {
-        if (this.claudeStatusBadge) {
-          this.claudeStatusBadge.textContent = '⚠ CLI Not Found';
-          this.claudeStatusBadge.style.color = '#ef4444';
-        }
-      }
-    } catch (e) {
-      console.warn('Could not fetch Claude models', e);
-    }
   }
 
   async fetchOllamaModels() {
@@ -405,17 +354,17 @@ class McpChatManager {
     }
   }
 
-  saveSettingsFromForm() {
-    const provider = this.agentProviderSelect ? this.agentProviderSelect.value : 'agy';
+  async saveSettingsFromForm() {
+    const provider = this.agentProviderSelect ? this.agentProviderSelect.value : 'acp';
     let model = 'default';
     let endpoint_url = '';
     let api_key = '';
     let custom_name = '';
 
-    if (provider === 'agy') {
-      model = this.inputs.agyModel ? this.inputs.agyModel.value : 'gemini-3.8-flash-low';
-    } else if (provider === 'claude') {
-      model = this.inputs.claudeModel ? this.inputs.claudeModel.value : 'sonnet';
+    let agent = this.agentConfig.agent || '';
+    if (provider === 'acp') {
+      agent = await this.acp.saveFromForm();
+      model = agent === this.agentConfig.agent ? (this.agentConfig.model || '') : '';
     } else if (provider === 'codex') {
       model = this.inputs.codexModel ? this.inputs.codexModel.value : 'gpt-4o';
       api_key = this.inputs.codexApiKey ? this.inputs.codexApiKey.value : '';
@@ -423,8 +372,6 @@ class McpChatManager {
     } else if (provider === 'ollama') {
       model = this.inputs.ollamaModel ? this.inputs.ollamaModel.value : 'llama3.1:8b';
       endpoint_url = this.inputs.ollamaEndpoint ? this.inputs.ollamaEndpoint.value : 'http://localhost:11434/api/chat';
-    } else if (provider === 'opencode') {
-      model = this.inputs.openCodeModel ? this.inputs.openCodeModel.value : 'default';
     } else if (provider === 'custom') {
       custom_name = this.inputs.customName ? this.inputs.customName.value : 'Custom Agent';
       endpoint_url = this.inputs.customEndpoint ? this.inputs.customEndpoint.value : '';
@@ -432,8 +379,10 @@ class McpChatManager {
       model = this.inputs.customModel ? this.inputs.customModel.value : 'custom-model';
     }
 
+    const switched = provider !== this.agentConfig.provider || agent !== this.agentConfig.agent;
     this.saveAgentConfig({
       provider,
+      agent,
       model,
       endpoint_url,
       api_key,
@@ -441,8 +390,12 @@ class McpChatManager {
     });
 
     this.closeSettings();
+    if (provider === 'acp' && (switched || this.acp.state === 'off')) {
+      this.acp.connect({ restart: true, history: this.history });
+    }
     if (this.app && this.app.showToast) {
-      this.app.showToast(`Switched active AI agent to ${provider.toUpperCase()} (${model})`, 'success');
+      const name = provider === 'acp' ? this.acp.agentName(agent) : provider.toUpperCase();
+      this.app.showToast(`Chat agent: ${name}${model ? ' (' + model + ')' : ''}`, 'success');
     }
   }
 
@@ -731,6 +684,7 @@ class McpChatManager {
   }
 
   open() {
+    if (this.acp && this.acp.active && this.acp.state === 'off') this.acp.connect({ history: this.history });
     this.drawer.classList.add('open');
     if (this.textarea) {
       this.textarea.focus();
@@ -786,18 +740,25 @@ class McpChatManager {
   }
 
   appendWelcomeMessage() {
-    const welcomeHtml = `
-      <p>👋 <strong>Welcome to your SquirrelMap AI Agent!</strong></p>
-      <p>I have direct MCP tool access to your project graph and local Markdown files:</p>
-      <ul>
-        <li><strong>Add & Brainstorm Ideas:</strong> Tell me an idea and I'll categorize it, list BOM parts, and save the <code>.md</code> file.</li>
-        <li><strong>Edit & Clean up:</strong> Ask me to rename, re-tag, change status, edit the BOM or notes, rename categories or tags everywhere, merge duplicates or delete projects (restore them via ⚙ → Recently deleted).</li>
-        <li><strong>Analyze BOM:</strong> Ask for bulk-buy purchasing recommendations across all projects.</li>
-        <li><strong>Link & Fuse:</strong> Connect related projects or combine duplicate ideas.</li>
-      </ul>
-      <p>💡 <em>Tip: Type <strong>@</strong> inside the chat to embed any project card directly as context! Use <strong>⚙️</strong> to switch AI providers.</em></p>
-    `;
-    this.appendMessage('assistant', welcomeHtml, false);
+    const suggestions = [
+      ['Plan a bulk order', 'Analyze all BOM parts and give me recommendations for bulk purchasing components.'],
+      ['Find missing links', 'Find unlinked or isolated projects and suggest connections based on shared hardware.'],
+      ['Summarize my map', 'Give me a full summary of all categories and cross-project hardware synergies.'],
+      ['Find duplicates', 'Look for duplicate or overlapping projects and suggest which to merge.'],
+    ];
+    const div = document.createElement('div');
+    div.className = 'chat-empty';
+    div.innerHTML = `<p class="chat-empty-title">Ask about your projects, parts and links</p>
+      <p class="hint">The agent can add, edit, link, merge and delete projects. Type <kbd>@</kbd> to add a project as context.</p>
+      <div class="chat-empty-suggestions">${suggestions.map(([label, prompt]) =>
+        `<button class="btn btn-secondary btn-sm" data-prompt="${this.escapeHtml(prompt)}">${this.escapeHtml(label)}</button>`).join('')}</div>`;
+    div.querySelectorAll('[data-prompt]').forEach(btn => btn.addEventListener('click', () => {
+      if (this.refuseWhileBusy()) return;
+      this.input.textContent = btn.dataset.prompt;
+      this.adjustInputHeight();
+      this.sendMessage();
+    }));
+    this.messagesContainer.appendChild(div);
   }
 
   appendMessage(role, content, isRaw = false, referencedNodes = []) {
@@ -895,7 +856,7 @@ class McpChatManager {
     const loadingDiv = document.createElement('div');
     loadingDiv.className = 'chat-message assistant chat-loading';
     const icon = this.activeAgentIcon ? this.activeAgentIcon.textContent : '🤖';
-    const providerName = (this.agentConfig.provider || 'AI').toUpperCase();
+    const providerName = this.agentConfig.provider === 'acp' ? this.acp.agentName() : (this.agentConfig.provider || 'AI').toUpperCase();
     const statusText = customText || `${providerName} is thinking & analyzing context...`;
 
     loadingDiv.innerHTML = `
@@ -976,10 +937,12 @@ class McpChatManager {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: this.chatTitle(),
-          provider: this.agentConfig.provider || 'agy',
-          model: this.agentConfig.model || null,
+          provider: this.agentConfig.provider || 'acp',
+          model: (this.agentConfig.provider === 'acp' ? this.acp.currentModel() : this.agentConfig.model) || null,
           messages: this.chatLog,
-          history: this.history
+          history: this.history,
+          agent: this.agentConfig.provider === 'acp' ? this.acp.agentId : null,
+          acp_session_id: this.agentConfig.provider === 'acp' ? this.acp.sessionId : null
         })
       });
     } catch (e) {
@@ -1065,6 +1028,8 @@ class McpChatManager {
           this.appendVoiceUserMessage({ audioUrl: e.audioUrl, transcript: e.transcript || '', durationSeconds: e.durationSeconds || 0 });
         } else if (e.role === 'user') {
           this.appendUserMessage(e.html || '');
+        } else if (e.kind === 'acp') {
+          this.acp.renderSaved(e);
         } else {
           this.appendMessage('assistant', e.text || '', true);
         }
@@ -1074,6 +1039,7 @@ class McpChatManager {
     }
     this.closeHistory();
     this.scrollToBottom();
+    this.acp.loadChat(sess, this.history);
   }
 
   clearChat() {
@@ -1087,9 +1053,12 @@ class McpChatManager {
     if (this.messagesContainer) this.messagesContainer.innerHTML = "";
     if (this.input) this.input.innerHTML = "";
     this.appendWelcomeMessage();
+    this.acp.newChat();
   }
 
   appendUserMessage(bubbleHtml) {
+    const empty = this.messagesContainer && this.messagesContainer.querySelector('.chat-empty');
+    if (empty) empty.remove();
     const entry = this.recordEntry({ role: 'user', kind: 'html', html: bubbleHtml });
     const msgDiv = document.createElement("div");
     msgDiv.className = "chat-message user";
@@ -1125,7 +1094,8 @@ class McpChatManager {
   async sendMessage() {
     const { text, referencedNodes, bubbleHtml } = this.serializeInput();
 
-    if ((!text && referencedNodes.length === 0) || this.isBusy) return;
+    const queueing = this.isBusy && this.acp.active;
+    if ((!text && referencedNodes.length === 0 && !this.acp.attachments.length) || (this.isBusy && !queueing)) return;
 
     // Reset input field
     this.input.innerHTML = "";
@@ -1133,7 +1103,10 @@ class McpChatManager {
     this.hideMentionPopup();
 
     // Append user message with clean inline cards directly inside the text flow!
-    const userMsg = this.appendUserMessage(bubbleHtml);
+    const files = this.acp.active ? this.acp.attachmentNames() : [];
+    const extra = (files.length ? `<div class="acp-sent-files">📎 ${files.map(f => this.escapeHtml(f)).join(', ')}</div>` : '')
+      + (queueing ? '<div class="acp-sent-files">⏳ sent after the current step</div>' : '');
+    const userMsg = this.appendUserMessage(bubbleHtml + extra);
     await this.runAgentTurn({ text, originalText: text, referencedNodes, userMsgs: [userMsg] });
   }
 
@@ -1143,6 +1116,7 @@ class McpChatManager {
    */
   async runAgentTurn(turn) {
     const { text, referencedNodes = [], isVoice = false, voiceMetadata = null, loadingText = null } = turn;
+    if (this.acp.active) return this.acp.runTurn(turn);  // streams; the turn's events end it
     this.history.push({ role: "user", content: text });
 
     this.isBusy = true;
@@ -1158,7 +1132,7 @@ class McpChatManager {
         body: JSON.stringify({
           message: text,
           history: this.history,
-          provider: this.agentConfig.provider || "agy",
+          provider: this.agentConfig.provider || "ollama",
           model: this.agentConfig.model,
           endpoint_url: this.agentConfig.endpoint_url,
           api_key: this.agentConfig.api_key,
@@ -1199,7 +1173,7 @@ class McpChatManager {
           this.history.pop();
         }
         this.appendErrorCard({
-          provider: this.agentConfig.provider || "agy",
+          provider: this.agentConfig.provider || "acp",
           model: data.model || this.agentConfig.model,
           errorMessage: data.error || "Failed to receive response from agent.",
           turn
@@ -1576,7 +1550,7 @@ class McpChatManager {
     });
 
     // Step 3: Pipe the Whisper transcript into the selected AI Agent
-    const providerName = (this.agentConfig.provider || "AI").toUpperCase();
+    const providerName = this.agentConfig.provider === "acp" ? this.acp.agentName() : (this.agentConfig.provider || "AI").toUpperCase();
     await this.runAgentTurn({
       text: rawTranscript,
       originalText: rawTranscript,

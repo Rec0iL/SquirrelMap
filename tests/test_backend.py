@@ -7,7 +7,6 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from backend import database
 from backend.graph_engine import engine, MindmapGraphEngine
-from backend.antigravity_client import antigravity_client
 from backend import whisper_service
 
 class TestSquirrelMapBackend(unittest.TestCase):
@@ -23,27 +22,14 @@ class TestSquirrelMapBackend(unittest.TestCase):
         self.assertTrue(hasattr(data, "edges"))
         self.assertTrue(hasattr(data, "categories"))
 
-    def test_model_normalization(self):
-        # Empty or default
-        self.assertEqual(antigravity_client._normalize_agy_model(None), "gemini-3.8-flash-low")
-        self.assertEqual(antigravity_client._normalize_agy_model(""), "gemini-3.8-flash-low")
-        # Claude alias mapping
-        self.assertEqual(antigravity_client._normalize_agy_model("claude-sonnet-4-6"), "claude-sonnet-5-5-medium")
-        self.assertEqual(antigravity_client._normalize_agy_model("claude-sonnet"), "claude-sonnet-5-5-medium")
-        self.assertEqual(antigravity_client._normalize_agy_model("claude-opus"), "claude-opus-5-5-high")
-        # Gemini legacy mapping
-        self.assertEqual(antigravity_client._normalize_agy_model("gemini-3.1-pro-high"), "gemini-3.8-flash-high")
-        self.assertEqual(antigravity_client._normalize_agy_model("gemini-3.7-flash-high"), "gemini-3.8-flash-high")
-        self.assertEqual(antigravity_client._normalize_agy_model("gemini-3.8-flash-low"), "gemini-3.8-flash-low")
-        self.assertEqual(antigravity_client._normalize_agy_model("gemini-3.8-flash-high"), "gemini-3.8-flash-high")
-        # Argon mapping
-        self.assertEqual(antigravity_client._normalize_agy_model("gemini-4-argon-high"), "gemini-4-argon-high")
-        # Unknown fallback
-        self.assertEqual(antigravity_client._normalize_agy_model("random-unknown-model"), "gemini-3.8-flash-low")
-
-    def test_health_check_available_models(self):
-        models = antigravity_client.check_health
-        self.assertTrue(callable(models))
+    def test_acp_turn_text_carries_tagged_projects_and_voice(self):
+        from backend.antigravity_client import turn_text
+        self.assertEqual(turn_text("hi"), "hi")
+        text = turn_text("hi", [{"title": "Lamp", "bom": [{"item": "LED", "qty": 2}]}], True)
+        self.assertIn("VOICE TRANSCRIPTION DIRECTIVE", text)
+        self.assertIn("Lamp", text)
+        self.assertIn("LED (x2)", text)
+        self.assertTrue(text.endswith("hi"))
 
     def test_no_reseed_when_all_deleted(self):
         conn = database.get_connection()
@@ -199,6 +185,40 @@ An overview.
             for t in agent_actions.list_trash():
                 if t["id"].startswith("zz-par-"):
                     os.remove(os.path.join(agent_actions.trash_dir(), t["file"]))
+
+    def test_empty_trash_removes_only_trash_entries(self):
+        import tempfile
+        from unittest import mock
+        from backend import agent_actions
+        with tempfile.TemporaryDirectory() as tmp:  # never the real trash
+            for name in ("zz-a.20260101-120000.md", "zz-b.20260102-120000.md", "notes.txt"):
+                open(os.path.join(tmp, name), "w").close()
+            with mock.patch.object(agent_actions, "trash_dir", return_value=tmp):
+                self.assertEqual(agent_actions.empty_trash(), 2)
+                self.assertEqual(agent_actions.list_trash(), [])
+            self.assertEqual(os.listdir(tmp), ["notes.txt"])
+
+    def test_update_check_compares_versions_and_can_be_turned_off(self):
+        import asyncio, tempfile
+        from unittest import mock
+        from backend import updates, plugins
+        self.assertTrue(updates.is_newer("v1.0.10", "1.0.9"))
+        self.assertFalse(updates.is_newer("v1.0.8", "1.0.8"))
+        self.assertFalse(updates.is_newer("nightly", "1.0.8"))
+        self.assertFalse(updates.is_newer("v2.0.0-beta", "1.0.8"))  # pre-releases are not offered
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(plugins, "DATA_DIR", tmp), \
+                mock.patch.dict(os.environ, {"SQUIRRELMAP_VERSION": "1.0.8"}):
+            # a fresh cache answers without going online
+            with open(os.path.join(tmp, "update-check.json"), "w") as f:
+                f.write('{"checked_at": 9e12, "latest": "v1.1.0", "url": "https://evil.example/x"}')
+            st = asyncio.run(updates.status())
+            self.assertEqual((st["current"], st["latest"], st["newer"]), ("1.0.8", "v1.1.0", True))
+            self.assertEqual(st["url"], updates.RELEASES_PAGE)  # only links to the project's own releases
+            updates.set_enabled(False)
+            st = asyncio.run(updates.status())
+            self.assertEqual((st["enabled"], st["newer"]), (False, False))
+            updates.set_enabled(True)
+            self.assertTrue(updates.enabled())
 
 if __name__ == "__main__":
     unittest.main()

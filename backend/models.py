@@ -103,8 +103,8 @@ class IdeaBrainstormRequest(BaseModel):
     idea: str
     category: Optional[str] = None
     existing_skills_or_tags: Optional[List[str]] = Field(default_factory=list)
-    model: Optional[str] = 'gemini-3.8-flash-low'
-    provider: Optional[str] = 'antigravity'
+    model: Optional[str] = None
+    agent: Optional[str] = None  # ACP agent id; None means the chat's agent
 
 class FuseIdeasRequest(BaseModel):
     idea_a: str
@@ -123,8 +123,8 @@ class McpChatMessage(BaseModel):
 class McpChatRequest(BaseModel):
     message: str
     history: List[McpChatMessage] = Field(default_factory=list)
-    provider: Optional[str] = 'agy'
-    model: Optional[str] = 'gemini-3.8-flash-low'
+    provider: Optional[str] = 'ollama'
+    model: Optional[str] = None
     referenced_ideas: Optional[List[Dict[str, Any]]] = None
     endpoint_url: Optional[str] = None
     api_key: Optional[str] = None
@@ -138,3 +138,5 @@ class ChatSessionSave(BaseModel):
     model: Optional[str] = None
     messages: List[Dict[str, Any]] = []
     history: List[Dict[str, Any]] = []
+    agent: Optional[str] = None           # ACP agent id
+    acp_session_id: Optional[str] = None  # to resume the agent's own session when the chat is reopened

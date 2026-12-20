@@ -40,6 +40,19 @@ class IdeaModalsController {
   }
 
   initEvents() {
+    const copyBtn = document.getElementById('btnCopyPartsList');
+    if (copyBtn) copyBtn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(this.partsText(false)); this.app.showToast('Parts list copied', 'success'); }
+      catch (_) { this.app.showToast('Could not copy: the clipboard is not available here', 'error'); }
+    });
+    const csvBtn = document.getElementById('btnDownloadPartsCsv');
+    if (csvBtn) csvBtn.addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([this.partsText(true)], { type: 'text/csv' }));
+      a.download = `squirrelmap-parts-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
     // Open Brainstorm Modal
     if (this.btnOpenAiModal) {
       this.btnOpenAiModal.addEventListener('click', () => this.openBrainstormModal());
@@ -100,6 +113,34 @@ class IdeaModalsController {
     this.aiModalBackdrop.style.pointerEvents = 'auto';
     this.aiModalBackdrop.setAttribute('aria-hidden', 'false');
     this.aiTopicInput.focus();
+    this.loadAgentModels();
+  }
+
+  /** The chat agent's models (the agent answers itself, so the list is never stale). */
+  chatAgent() {
+    const chat = this.app && this.app.mcpChat;
+    return chat && chat.agentConfig && chat.agentConfig.provider === 'acp' ? chat.agentConfig.agent || '' : '';
+  }
+
+  async loadAgentModels() {
+    if (!this.aiModelSelect) return;
+    const agent = this.chatAgent();
+    this.aiModelSelect.innerHTML = '<option value="">Loading models…</option>';
+    const r = await fetch('/api/acp/models' + (agent ? '?agent=' + encodeURIComponent(agent) : '')).catch(() => null);
+    const data = r && r.ok ? await r.json() : null;
+    if (!data || !data.available) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = (data && data.error) ? 'No agent: ' + String(data.error).slice(0, 60) : 'Agent default';
+      this.aiModelSelect.replaceChildren(opt);
+      return;
+    }
+    const pick = data.saved || data.current;
+    this.aiModelSelect.innerHTML = '<option value="">Agent default</option>' + data.models.map(m => {
+      const label = (m.group ? m.group + ' · ' : '') + (m.name || m.id);
+      const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+      return `<option value="${esc(m.id)}" ${m.id === pick ? 'selected' : ''}>${esc(label)}</option>`;
+    }).join('');
   }
 
   closeBrainstormModal() {
@@ -118,7 +159,8 @@ class IdeaModalsController {
     }
 
     const category = this.aiCategoryInput.value.trim() || undefined;
-    const model = this.aiModelSelect ? this.aiModelSelect.value : 'gemini-3.8-flash-low';
+    const model = this.aiModelSelect ? this.aiModelSelect.value : '';
+    const agent = this.chatAgent();
 
     this.btnTriggerAiGenerate.disabled = true;
     this.btnTriggerAiGenerate.innerHTML = '✨ Brainstorming with AI...';
@@ -127,7 +169,7 @@ class IdeaModalsController {
       const resp = await fetch('/api/ai/brainstorm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idea: topic, category: category, model: model })
+        body: JSON.stringify({ idea: topic, category: category, model: model || null, agent: agent || null })
       });
       const data = await resp.json();
 
@@ -143,44 +185,32 @@ class IdeaModalsController {
       this.app.showToast(`AI error: ${err.message}`, 'error');
     } finally {
       this.btnTriggerAiGenerate.disabled = false;
-      this.btnTriggerAiGenerate.innerHTML = '✨ Brainstorm, Categorize & Add to Mindmap';
+      this.btnTriggerAiGenerate.innerHTML = '<svg class="icon"><use href="#i-sparkles"/></svg>Draft the project';
     }
   }
 
   renderBrainstormPreview(idea) {
     this.diffPreviewSection.style.display = 'block';
     this.btnCommitMerge.disabled = false;
+    const e = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
     const existingCats = (this.app.allNodes || []).map(n => n.category).filter(Boolean);
     const isNewCat = idea.category && !existingCats.includes(idea.category);
-    const newCatBadge = isNewCat 
-      ? '<span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); font-size: 0.68rem; padding: 2px 6px;">✨ New Category Created by AI</span>'
-      : '';
-
     const bomList = (idea.bom || []).map(b => `
-      <div style="font-size: 0.78rem; display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.05);">
-        <span>📦 <strong>${b.item}</strong> (x${b.qty || 1})</span>
-        <span style="color: var(--text-muted); font-size: 0.72rem;">${b.notes || ''}</span>
-      </div>
-    `).join('') || '<div style="color: var(--text-muted); font-size: 0.76rem;">No components listed</div>';
+      <div class="preview-bom-row"><span><strong>${e(b.item)}</strong> × ${e(b.qty || 1)}</span><span class="hint">${e(b.notes || b.specs || '')}</span></div>
+    `).join('') || '<div class="hint">No parts listed</div>';
 
     this.brainstormPreviewCard.innerHTML = `
-      <div class="bulk-card-header">
-        <div style="flex: 1;">
-          <div class="bulk-card-title" style="margin-bottom: 6px;">${idea.title}</div>
-          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.74rem; color: #38bdf8;">
-            <span>📁 Category:</span>
-            <input type="text" id="previewCategoryInput" class="form-input" list="categoryDatalist" style="width: 170px; height: 26px; font-size: 0.74rem; padding: 2px 8px;" value="${idea.category || 'General'}">
-            ${newCatBadge}
-            <span style="color: var(--text-muted); margin-left: 6px;">Status: <strong>${idea.status}</strong></span>
-          </div>
-        </div>
+      <div class="preview-title">${e(idea.title)}</div>
+      <div class="preview-meta">
+        <label for="previewCategoryInput">Category</label>
+        <input type="text" id="previewCategoryInput" class="form-input form-input-sm" list="categoryDatalist" style="width: 200px;" value="${e(idea.category || 'General')}">
+        ${isNewCat ? '<span class="badge" title="This category does not exist yet">New category</span>' : ''}
+        <span>Status: ${e(idea.status || 'concept')}</span>
       </div>
-      <div style="font-size: 0.8rem; color: var(--text-secondary); margin: 8px 0;">${idea.description || ''}</div>
-      <div style="font-size: 0.76rem; font-weight: 700; color: #f8fafc; margin-top: 6px;">Bill of Materials (BOM):</div>
-      <div style="margin-top: 4px; display: flex; flex-direction: column; gap: 2px;">
-        ${bomList}
-      </div>
+      <p class="preview-desc">${e(idea.description || '')}</p>
+      <div class="preview-heading">Parts</div>
+      <div>${bomList}</div>
     `;
   }
 
@@ -224,8 +254,18 @@ class IdeaModalsController {
       this.app.showToast(`Save error: ${err.message}`, 'error');
     } finally {
       this.btnCommitMerge.disabled = false;
-      this.btnCommitMerge.textContent = 'Accept & View in 3D Mindmap';
+      this.btnCommitMerge.textContent = 'Add to map';
     }
+  }
+
+  /** The parts list as plain text ("3 × ESP32 (Project A, Project B)") or CSV. */
+  partsText(csv) {
+    const list = this.partsList || [];
+    if (csv) {
+      const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      return ['Quantity,Part,Projects', ...list.map(i => [i.total_qty, q(i.item), q((i.projects || []).map(p => `${p.idea_title} (${p.qty})`).join('; '))].join(','))].join('\n');
+    }
+    return list.map(i => `${i.total_qty} × ${i.item}  (${(i.projects || []).map(p => p.idea_title).join(', ')})`).join('\n');
   }
 
   async openBomModal(forcedScope = null) {
@@ -246,6 +286,8 @@ class IdeaModalsController {
 
     this.updateBomScopeButtons();
     await this.loadBomSummary();
+    const body = this.bomModalBackdrop.querySelector('.modal-body');
+    if (body) body.scrollTop = 0;  // a new list starts at its summary
   }
 
   updateBomScopeButtons() {
@@ -292,74 +334,52 @@ class IdeaModalsController {
         });
 
         if (this.bomModalTitle) {
-          this.bomModalTitle.textContent = `Consolidated BOM (${idList.length} Selected Projects)`;
+          this.bomModalTitle.textContent = `Parts for ${idList.length} selected project${idList.length === 1 ? '' : 's'}`;
         }
         if (this.bomModalSubtitle) {
-          this.bomModalSubtitle.textContent = `Considering only components needed in: ${selectedTitles.join(', ')}.`;
+          this.bomModalSubtitle.textContent = `Only the parts of: ${selectedTitles.join(', ')}.`;
         }
       } else {
         if (this.bomModalTitle) {
-          this.bomModalTitle.textContent = 'SquirrelMap Consolidated BOM (All Projects)';
+          this.bomModalTitle.textContent = 'Parts across projects';
         }
         if (this.bomModalSubtitle) {
-          this.bomModalSubtitle.textContent = 'Aggregated hardware and components across all stashed projects for bulk purchasing.';
+          this.bomModalSubtitle.textContent = 'Every part your projects need, with the ones several projects share, so you can buy them together.';
         }
       }
 
       const resp = await fetch(url);
       const data = await resp.json();
 
-      if (this.bomSharedCount) this.bomSharedCount.textContent = `${data.shared_items_count} Parts`;
-      if (this.bomTotalCount) this.bomTotalCount.textContent = `${data.total_unique_items} Items`;
+      if (this.bomSharedCount) this.bomSharedCount.textContent = `${data.shared_items_count} part${data.shared_items_count === 1 ? '' : 's'}`;
+      if (this.bomTotalCount) this.bomTotalCount.textContent = `${data.total_unique_items} part${data.total_unique_items === 1 ? '' : 's'}`;
       if (!isScopedToSelection && this.sharedBomBadge) this.sharedBomBadge.textContent = data.shared_items_count;
 
-      // Render Recommendations
-      if (this.bomRecommendationsContainer) {
-        if (data.bulk_buy_recommendations && data.bulk_buy_recommendations.length > 0) {
-          const recsHtml = data.bulk_buy_recommendations.map(r => `
-            <div style="background: rgba(16, 185, 129, 0.1); border-left: 3px solid #34d399; padding: 8px 12px; border-radius: 4px; font-size: 0.78rem; margin-bottom: 6px; color: #e2e8f0;">
-              ⚡ <strong>Bulk Sourcing Hint:</strong> ${r}
-            </div>
-          `).join('');
-          this.bomRecommendationsContainer.innerHTML = recsHtml;
-        } else {
-          this.bomRecommendationsContainer.innerHTML = isScopedToSelection ?
-            `<div style="font-size: 0.76rem; color: var(--text-muted); margin-bottom: 6px;">No overlapping parts between these ${this.app.selectedNodeIds.size} projects.</div>` : '';
-        }
-      }
-
-      // Render Grid
+      // One table: part, total quantity, the projects that use it (shared parts first)
+      this.partsList = (data.items || []).slice().sort((x, y) => (y.projects || []).length - (x.projects || []).length || String(x.item).localeCompare(String(y.item)));
       if (this.bomGridContainer) {
-        if (!data.items || data.items.length === 0) {
-          this.bomGridContainer.innerHTML = '<div style="color: var(--text-muted); font-size: 0.8rem; padding: 12px 0;">No BOM components found for the current selection.</div>';
+        if (!this.partsList.length) {
+          this.bomGridContainer.innerHTML = isScopedToSelection
+            ? `<div class="hint">These ${this.app.selectedNodeIds.size} projects have no parts yet.</div>`
+            : '<div class="hint">No parts yet. Add parts to a project in its Parts tab.</div>';
           return;
         }
-
-        const cardsHtml = data.items.map(item => {
-          const isSharedClass = item.is_shared ? 'shared-opportunity' : '';
-          const projectTags = (item.projects || []).map(p => `
-            <span class="bulk-project-tag" title="${p.notes || ''}">
-              ${p.idea_title} (x${p.qty})
-            </span>
-          `).join('');
-
-          return `
-            <div class="bulk-buy-card ${isSharedClass}">
-              <div class="bulk-card-header">
-                <div class="bulk-card-title">${item.item}</div>
-                <div class="bulk-card-qty">${item.total_qty} Total</div>
-              </div>
-              <div style="font-size: 0.72rem; color: ${item.is_shared ? '#34d399' : 'var(--text-muted)'}; font-weight: 600;">
-                ${item.is_shared ? `⚡ Needed across ${item.projects.length} projects (Bulk Buy!)` : 'Needed in 1 project'}
-              </div>
-              <div class="bulk-card-projects">
-                ${projectTags}
-              </div>
-            </div>
-          `;
-        }).join('');
-
-        this.bomGridContainer.innerHTML = cardsHtml;
+        const e = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        this.bomGridContainer.innerHTML = `<table class="parts-table">
+          <thead><tr><th class="num">Qty</th><th>Part</th><th>Used in</th></tr></thead>
+          <tbody>${this.partsList.map(item => `<tr>
+            <td class="num">${e(item.total_qty)}</td>
+            <td class="part-name">${e(item.item)}${(item.projects || []).length > 1 ? `<span class="shared-badge" title="Buy these together">${item.projects.length} projects</span>` : ''}</td>
+            <td><div class="used-in">${(item.projects || []).map(p => `<button type="button" class="bulk-project-tag" data-id="${e(p.idea_id)}" title="${e(p.notes || 'Open this project')}">${e(p.idea_title)} × ${e(p.qty)}</button>`).join('')}</div></td>
+          </tr>`).join('')}</tbody></table>`;
+        this.bomGridContainer.querySelectorAll('.bulk-project-tag[data-id]').forEach(btn => btn.addEventListener('click', () => {
+          const node = (this.app.allNodes || []).find(n => n.id === btn.dataset.id);
+          if (!node) return;
+          this.closeBomModal();
+          this.app.graph3d.focusOnNode(node.id);
+          this.app.onNodeSelected(node);
+          this.app.switchInspectorTab('tabBom');
+        }));
       }
     } catch (err) {
       console.error('Failed to load BOM summary:', err);

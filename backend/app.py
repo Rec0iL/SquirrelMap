@@ -1,6 +1,9 @@
 import os
+import re as _re
 import sys
-from fastapi import FastAPI, HTTPException, Query, UploadFile, File
+import time
+import traceback
+from fastapi import FastAPI, HTTPException, Query, Request, UploadFile, File, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,9 +16,12 @@ from backend.models import (
 )
 from backend import database
 from backend.graph_engine import engine
-from backend.antigravity_client import antigravity_client
+from backend.antigravity_client import antigravity_client, turn_text
+from backend import acp_agents, acp_client
+from backend import plugins
 from backend import whisper_service
 from backend import agent_actions
+from backend import updates
 
 # Initialize database & sync markdown files on disk
 database.init_db()
@@ -160,7 +166,8 @@ async def propose_link_endpoint(payload: Dict[str, Any]):
         ai_res = await antigravity_client.evaluate_link(
             idea_a=s1.model_dump(),
             idea_b=s2.model_dump(),
-            model=model
+            model=model,
+            agent=payload.get("agent")
         )
         if ai_res.get("success") and ai_res.get("data"):
             d = ai_res["data"]
@@ -183,18 +190,14 @@ async def brainstorm_endpoint(req: IdeaBrainstormRequest):
         idea_prompt=req.idea,
         category=req.category,
         existing_categories=engine.categories,
-        model=req.model
+        model=req.model,
+        agent=req.agent
     )
     if result.get("success"):
         print(f"[API /api/ai/brainstorm] Success (attempts: {result.get('attempts', 1)})", flush=True)
     else:
         print(f"[API /api/ai/brainstorm] Failed: {result.get('error')}", flush=True)
     return result
-
-@app.get("/api/ai/status")
-async def ai_status():
-    status = await antigravity_client.check_health()
-    return status
 
 @app.get("/api/ai/ollama-models")
 async def get_ollama_models():
@@ -209,41 +212,146 @@ async def get_ollama_models():
     except Exception as e:
         return {"available": False, "models": [], "error": str(e)}
 
-@app.get("/api/ai/claude-models")
-async def get_claude_models():
-    import shutil
-    import asyncio
-    claude_bin = shutil.which("claude") or "/home/rec0il/.local/bin/claude"
-    if not os.path.exists(claude_bin):
-        return {
-            "available": False,
-            "version": None,
-            "models": [],
-            "error": "Claude CLI executable not found"
-        }
-    
-    version_str = "Installed"
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            claude_bin, "--version",
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE
-        )
-        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=3.0)
-        if proc.returncode == 0:
-            version_str = stdout.decode().strip()
-    except Exception:
-        pass
+# ---------------------------------------------------------------- ACP agents (Agent Client Protocol)
 
-    return {
-        "available": True,
-        "version": version_str,
-        "models": [
-            {"id": "sonnet", "name": "Claude Sonnet (Recommended)", "description": "High intelligence, coding & reasoning"},
-            {"id": "haiku", "name": "Claude Haiku (Fast & Lightweight)", "description": "Ultra fast responses & low latency"},
-            {"id": "opus", "name": "Claude Opus (Deep Reasoning)", "description": "Most capable for complex architectures"}
-        ]
-    }
+@app.get("/api/acp/agents")
+async def acp_agents_endpoint():
+    found = await acp_agents.discover()
+    for a in found["agents"]:
+        a.pop("argv", None)  # the browser needs names, not paths to run
+    return found
+
+
+@app.post("/api/acp/agents/test")
+async def acp_test_endpoint(payload: Dict[str, Any]):
+    return await acp_client.test_agent(str(payload.get("agent") or ""), acp_agents.work_dir())
+
+
+@app.get("/api/acp/models")
+async def acp_models_endpoint(agent: Optional[str] = None, refresh: bool = False):
+    agent = agent or (await acp_agents.discover())["default"]
+    if not agent:
+        return {"available": False, "models": [], "error": "No ACP agent installed"}
+    live = next((c for c in acp_client.registry.conns.values() if c.agent["id"] == agent and c.session), None)
+    result = live.model_list() if live else await acp_client.list_models(agent, acp_agents.work_dir(), refresh)
+    return {**result, "agent_id": agent, "saved": acp_agents.load_settings()["agent_models"].get(agent)}
+
+
+@app.get("/api/acp/settings")
+async def acp_settings_get():
+    return acp_agents.load_settings()
+
+
+@app.put("/api/acp/settings")
+async def acp_settings_put(payload: Dict[str, Any]):
+    s = acp_agents.load_settings()
+    for c in payload.get("agents") or []:
+        if isinstance(c, dict) and c.get("command") and not c.get("id"):
+            c["id"] = acp_agents.new_custom_id(c.get("name") or "agent", [x.get("id") for x in s["agents"]] + list(acp_agents.KNOWN_BY_ID))
+    s.update({k: v for k, v in payload.items() if k in acp_agents.DEFAULT_SETTINGS})
+    saved = acp_agents.save_settings(s)
+    for conn in acp_client.registry.conns.values():  # takes effect from each chat's next session
+        await conn.set_instructions(saved["instructions"])
+    return saved
+
+
+async def _acp_event(chat_id: str, event: Dict[str, Any]):
+    # The agent changed the mindmap through the MCP bridge: the graph is read again before pages reload it
+    if event["type"] == "graph_changed":
+        engine.reload_graph()
+
+
+acp_client.registry.on_event = _acp_event
+
+
+@app.on_event("shutdown")
+async def _stop_agents():
+    await acp_client.registry.shutdown_all()
+
+
+async def _acp_op(chat_id: str, ws: WebSocket, msg: Dict[str, Any]):
+    op = msg.get("op")
+    reg = acp_client.registry
+    conn = reg.conns.get(chat_id)
+    if op == "start":
+        agent_id = str(msg.get("agent") or "")
+        if conn and conn.agent["id"] == agent_id and conn.state not in ("exited", "failed") and not msg.get("restart"):
+            for e in conn.snapshot():
+                await ws.send_json(e)
+            return
+        agent = await acp_agents.resolve(agent_id)
+        if not agent:
+            await reg.close(chat_id)
+            await ws.send_json({"type": "exited", "starting": True, "tail": [acp_agents.install_hint(agent_id)]})
+            return
+        settings = acp_agents.update_settings(agent_last=agent_id)
+        await reg.connect(chat_id, agent, acp_agents.work_dir(), acp_client.bridge_server(),
+                          acp_client.system_note(settings["instructions"]),
+                          msg.get("load_session") or None, [h for h in msg.get("history") or [] if isinstance(h, dict)])
+        return
+    if op == "close":
+        await reg.close(chat_id)
+        return
+    if not conn:
+        await ws.send_json({"type": "error", "message": "The agent is not connected."})
+        return
+    conn.last_used = time.monotonic()
+    if op == "prompt":
+        parts = {"text": turn_text(str(msg.get("text") or ""), msg.get("referenced_ideas"), bool(msg.get("is_voice"))),
+                 "images": [i for i in msg.get("images") or [] if isinstance(i, dict) and i.get("data") and i.get("mime")],
+                 "documents": [d for d in msg.get("documents") or [] if isinstance(d, dict) and d.get("data") and d.get("mime")]}
+        if msg.get("send_now"):
+            await conn.interrupt_and_send(parts)
+        else:
+            await conn.prompt(parts)
+    elif op == "cancel":
+        await conn.cancel()
+    elif op == "new":
+        await conn.new_session()
+    elif op == "send_now":
+        await conn.send_queued_now()
+    elif op == "load":
+        await conn.load(msg.get("session_id") or None, [h for h in msg.get("history") or [] if isinstance(h, dict)])
+    elif op == "set_model":
+        await conn.choose_model(str(msg.get("model") or ""))
+    elif op == "set_mode":
+        await conn.set_mode(str(msg.get("mode") or ""))
+    elif op == "set_config":
+        cid, value = str(msg.get("id") or ""), str(msg.get("value") or "")
+        opt = next((o for o in conn.current_config if o["id"] == cid), None)
+        if opt and opt["category"] == "model":
+            await conn.choose_model(value)  # remembered per agent
+        else:
+            await conn.set_config_option(cid, value)
+    elif op == "permission":
+        await conn.answer_permission(int(msg.get("key") or 0), msg.get("option") or None)
+    elif op == "authenticate":
+        await conn.authenticate(str(msg.get("method") or ""))
+    else:
+        await ws.send_json({"type": "error", "message": f"Unknown operation {op!r}"})
+
+
+@app.websocket("/api/acp/chat/{chat_id}")
+async def acp_chat_ws(ws: WebSocket, chat_id: str):
+    """One open chat: the page sends operations, the agent's events stream back."""
+    if not _CHAT_ID_RE.match(chat_id):
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    acp_client.registry.attach(chat_id, ws)
+    try:
+        while True:
+            msg = await ws.receive_json()
+            if isinstance(msg, dict):
+                try:
+                    await _acp_op(chat_id, ws, msg)
+                except Exception as e:
+                    traceback.print_exc()
+                    await ws.send_json({"type": "error", "message": f"{type(e).__name__}: {e}"})
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        acp_client.registry.detach(chat_id, ws)
 
 @app.get("/api/whisper/status")
 async def whisper_status_endpoint():
@@ -298,12 +406,12 @@ async def _mcp_chat_impl(req: McpChatRequest):
         message = "Please review and analyze this referenced project."
 
     voice_tag = " [VOICE-TRANSCRIBED]" if req.is_voice else ""
-    print(f"\n[API /api/mcp/chat] Incoming message{voice_tag}: '{message[:80]}...' (provider: {req.provider or 'agy'}, model: {req.model}, refs: {len(req.referenced_ideas or [])})", flush=True)
+    print(f"\n[API /api/mcp/chat] Incoming message{voice_tag}: '{message[:80]}...' (provider: {req.provider or 'ollama'}, model: {req.model}, refs: {len(req.referenced_ideas or [])})", flush=True)
 
     result = await antigravity_client.chat_with_agent(
         message=message,
         history=[{"role": m.role, "content": m.content} for m in req.history],
-        provider=req.provider or "agy",
+        provider=req.provider or "ollama",
         model=req.model,
         referenced_ideas=req.referenced_ideas,
         endpoint_url=req.endpoint_url,
@@ -337,7 +445,7 @@ async def _mcp_chat_impl(req: McpChatRequest):
         "response": result.get("response", ""),
         "created_idea": created_ideas[0] if created_ideas else None,
         "created_ideas": created_ideas,
-        "provider": req.provider or "agy",
+        "provider": req.provider or "ollama",
         "model": result.get("model", req.model),
         "attempts": result.get("attempts", 1),
         "error": result.get("error"),
@@ -348,7 +456,6 @@ async def _mcp_chat_impl(req: McpChatRequest):
         }
     }
 
-import re as _re
 
 _CHAT_ID_RE = _re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
@@ -371,7 +478,8 @@ async def get_chat_endpoint(chat_id: str):
 @app.put("/api/chats/{chat_id}")
 async def save_chat_endpoint(chat_id: str, body: ChatSessionSave):
     _check_chat_id(chat_id)
-    database.save_chat_session(chat_id, body.title[:200] or "Untitled chat", body.provider, body.model, body.messages, body.history)
+    database.save_chat_session(chat_id, body.title[:200] or "Untitled chat", body.provider, body.model, body.messages, body.history,
+                               body.agent, body.acp_session_id)
     return {"success": True}
 
 @app.delete("/api/chats/{chat_id}")
@@ -393,6 +501,75 @@ async def delete_chat_endpoint(chat_id: str):
                 pass
     return {"success": True}
 
+# ---------------------------------------------------------------- appearance plugins (SolidCraft format)
+
+@app.delete("/api/trash")
+async def empty_trash_endpoint(request: Request):
+    _same_app(request)  # deleting for good: only from SquirrelMap's own page
+    return {"success": True, "removed": agent_actions.empty_trash()}
+
+@app.get("/api/update")
+async def update_status(force: bool = False):
+    return await updates.status(force)
+
+@app.put("/api/update")
+async def update_check_settings(payload: Dict[str, Any], request: Request):
+    _same_app(request)
+    updates.set_enabled(bool(payload.get("enabled")))
+    return await updates.status()
+
+@app.get("/api/plugins")
+async def plugins_list():
+    return plugins.list_plugins()
+
+
+def _same_app(request: Request):
+    """Changes to installed code come only from SquirrelMap's own page: other sites can POST here (CORS is open),
+    but they cannot send this header without a preflight the browser refuses for them."""
+    if request.headers.get("x-squirrelmap") != "1":
+        raise HTTPException(status_code=403, detail="This can only be changed from SquirrelMap itself")
+
+
+GPU_FLAG = os.path.join(plugins.DATA_DIR, "gpu-backgrounds")
+
+
+@app.get("/api/appearance/gpu")
+async def gpu_get():
+    return {"enabled": os.path.exists(GPU_FLAG)}
+
+
+@app.put("/api/appearance/gpu")
+async def gpu_put(payload: Dict[str, Any], request: Request):
+    """The desktop app turns on WebGPU (and Vulkan) on Linux only when this is set; it applies at the next start."""
+    _same_app(request)
+    if payload.get("enabled"):
+        open(GPU_FLAG, "w").close()
+    elif os.path.exists(GPU_FLAG):
+        os.remove(GPU_FLAG)
+    return {"enabled": os.path.exists(GPU_FLAG)}
+
+
+@app.post("/api/plugins")
+async def plugins_install(request: Request, file: UploadFile = File(...)):
+    _same_app(request)
+    data = await file.read(plugins.MAX_ZIP_BYTES + 1)
+    try:
+        return plugins.install_zip(data)
+    except plugins.PluginError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.delete("/api/plugins/{plugin_id}")
+async def plugins_remove(plugin_id: str, request: Request):
+    _same_app(request)
+    if not plugins.remove(plugin_id):
+        raise HTTPException(status_code=404, detail="No installed plugin with that id")
+    return {"success": True}
+
+
+os.makedirs(plugins.PLUGINS_DIR, exist_ok=True)
+app.mount("/user-plugins", StaticFiles(directory=plugins.PLUGINS_DIR), name="user-plugins")
+
 # Mount static files for the frontend
 custom_fe = os.environ.get("SQUIRRELMAP_FRONTEND_DIR")
 if custom_fe and os.path.exists(custom_fe):
@@ -405,5 +582,6 @@ elif getattr(sys, 'frozen', False):
 else:
     FRONTEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend"))
 
+plugins.BUILTIN_DIR = os.path.join(FRONTEND_DIR, "plugins")
 if os.path.exists(FRONTEND_DIR):
     app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

@@ -47,13 +47,16 @@ jobs:
       - name: Run Backend Tests
         run: |
           python tests/test_backend.py
+          python tests/test_acp.py
+          python tests/test_plugins.py
 
       - name: Build standalone Python backend with PyInstaller
         shell: bash
         run: |
           pyinstaller --noconfirm --onedir --windowed --name squirrelmap-backend run.py \
             --add-data "frontend${{ matrix.data_sep }}frontend" \
-            --add-data "ideas${{ matrix.data_sep }}ideas"
+            --add-data "ideas${{ matrix.data_sep }}ideas" \
+            --add-data "mcp${{ matrix.data_sep }}mcp"
           
           mkdir -p dist-backend
           cp -r dist/squirrelmap-backend/* dist-backend/

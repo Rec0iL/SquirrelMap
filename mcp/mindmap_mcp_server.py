@@ -326,9 +326,10 @@ Fused from [{a.title}] and [{b.title}].
                 relation_type=e.relation_type, description=e.description, shared_parts=e.shared_parts
             ))
 
-    # Remove old ideas
-    database.delete_idea(idea_a_id)
-    database.delete_idea(idea_b_id)
+    # Remove old ideas (copies go to the trash so the user can restore them)
+    from backend import agent_actions
+    agent_actions.trash_idea(idea_a_id)
+    agent_actions.trash_idea(idea_b_id)
 
     notify_backend_reload()
 
@@ -399,6 +400,14 @@ def tool_get_graph_stats(args: Dict[str, Any]) -> str:
         "bulk_buy_opportunities_count": bom_sum.shared_items_count,
         "top_bulk_buy_recommendations": bom_sum.bulk_buy_recommendations[:4]
     }, indent=2)
+
+def _action(action: Dict[str, Any]) -> str:
+    """The same commands the chat's text actions run, so deletes keep their copy in the trash."""
+    from backend import agent_actions
+    ok, msg = agent_actions.run_actions([action])[0]
+    if not ok:
+        raise ValueError(msg)
+    return json.dumps({"success": True, "message": msg})
 
 # ==============================================================================
 # TOOL REGISTRY & DISPATCH
@@ -555,6 +564,33 @@ TOOLS = [
             "type": "object",
             "properties": {}
         }
+    },
+    {
+        "name": "mindmap_delete_idea",
+        "description": "Deletes a project. A copy of its note goes to the trash folder, so the user can restore it.",
+        "inputSchema": {"type": "object", "properties": {"idea_id": {"type": "string"}}, "required": ["idea_id"]}
+    },
+    {
+        "name": "mindmap_unlink_ideas",
+        "description": "Removes the connection between two projects.",
+        "inputSchema": {"type": "object", "properties": {"source_id": {"type": "string"}, "target_id": {"type": "string"}},
+                        "required": ["source_id", "target_id"]}
+    },
+    {
+        "name": "mindmap_merge_ideas",
+        "description": "Moves the note, BOM, tags and connections of remove_id into keep_id, then deletes remove_id (to the trash).",
+        "inputSchema": {"type": "object", "properties": {"keep_id": {"type": "string"}, "remove_id": {"type": "string"}},
+                        "required": ["keep_id", "remove_id"]}
+    },
+    {
+        "name": "mindmap_rename_category",
+        "description": "Moves every project of a category to another category name (an existing name merges them).",
+        "inputSchema": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}}, "required": ["from", "to"]}
+    },
+    {
+        "name": "mindmap_rename_tag",
+        "description": "Renames a tag on every project; an empty 'to' removes the tag.",
+        "inputSchema": {"type": "object", "properties": {"from": {"type": "string"}, "to": {"type": "string"}}, "required": ["from"]}
     }
 ]
 
@@ -568,7 +604,12 @@ DISPATCH = {
     "mindmap_analyze_bom": tool_analyze_bom,
     "mindmap_fuse_ideas": tool_fuse_ideas,
     "mindmap_split_idea": tool_split_idea,
-    "mindmap_get_graph_stats": tool_get_graph_stats
+    "mindmap_get_graph_stats": tool_get_graph_stats,
+    "mindmap_delete_idea": lambda a: _action({"action": "delete_idea", "id": a.get("idea_id")}),
+    "mindmap_unlink_ideas": lambda a: _action({"action": "remove_connection", "source": a.get("source_id"), "target": a.get("target_id")}),
+    "mindmap_merge_ideas": lambda a: _action({"action": "merge_ideas", "keep_id": a.get("keep_id"), "remove_id": a.get("remove_id")}),
+    "mindmap_rename_category": lambda a: _action({"action": "rename_category", "from": a.get("from"), "to": a.get("to")}),
+    "mindmap_rename_tag": lambda a: _action({"action": "rename_tag", "from": a.get("from"), "to": a.get("to", "")}),
 }
 
 def send_response(msg: Dict[str, Any]):

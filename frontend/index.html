@@ -2,802 +2,896 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SquirrelMap — 3D Idea Mindmap & Sourcing Graph</title>
-  <meta name="description" content="An interactive 3D idea mindmap and maker project graph with local Markdown notes, cross-project BOM parts bulk-sourcing, and autonomous AI agents.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>SquirrelMap</title>
+  <meta name="description" content="A 3D mindmap of your maker projects: Markdown notes, cross-project bill of materials and an AI agent that works on your map.">
   <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="stylesheet" href="css/style.css?v=47">
+  <link rel="stylesheet" href="css/style.css?v=65">
+  <!-- Theme first: the saved theme is applied before the page paints -->
+  <script src="js/theme_base.js?v=1"></script>
+  <script src="js/theme.js?v=2"></script>
+  <script>Theme.init();</script>
 </head>
-<body class="theme-glass-dark">
+<body>
 
-  <!-- 3D WebGL Canvas Viewport -->
-  <div id="3d-graph"></div>
+  <!-- ============================== Icons (stroke icons, 24x24) ============================== -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4.2-4.2"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+      <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13v1M15 13v1M2 13v3M22 13v3"/></symbol>
+      <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2.5 3h2.6l2.4 12.2a1.5 1.5 0 0 0 1.5 1.2h8.3a1.5 1.5 0 0 0 1.5-1.2L21 7H6"/></symbol>
+      <symbol id="i-more-v" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+      <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-1.8a1.7 1.7 0 0 0-1.3 2.8c.6.8.2 3.2-2.9 3.2z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 21V9M7 14l5-5 5 5M4 3h16"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v6M9 13h6"/></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.2"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+      <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
+      <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/></symbol>
+      <symbol id="i-crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+      <symbol id="i-check-square" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/></symbol>
+      <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+      <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+      <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 3h7v7M10 14 21 3M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></symbol>
+      <symbol id="i-merge" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="6" cy="6" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 8v8M8 6c5 0 6 6 8 6"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"/></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></symbol>
+      <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m21 11-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+      <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15 6.7L3 16M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+      <symbol id="i-squirrel" viewBox="0 0 24 24"><path d="M15.2 21H9a4 4 0 0 1-4-4c0-2.7 2.5-3.6 2.5-6.5S5.6 6 5.6 6 7.8 4 10 6.5c1-2.4 3.7-3.5 5.6-2.3 2.3 1.4 1.7 4.3-.2 5.6 3.2-.4 5.6 1.6 5.6 5 0 3.6-2.7 6.2-5.8 6.2z"/><circle cx="12.2" cy="8.4" r=".6"/></symbol>
+    </defs>
+  </svg>
 
   <datalist id="categoryDatalist"></datalist>
+  <datalist id="partsDatalist"></datalist>
 
-  <!-- Top Glassmorphic Navigation Bar -->
-  <header class="top-navbar">
-    <div class="brand">
-      <img src="favicon.png" alt="SquirrelMap" style="width: 28px; height: 28px; border-radius: 6px; box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);">
-      <h1 class="brand-title" style="font-size: 1.18rem; font-weight: 800; margin: 0; background: linear-gradient(135deg, #f59e0b 20%, #38bdf8 80%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; letter-spacing: -0.02em; white-space: nowrap;">SquirrelMap</h1>
-    </div>
+  <div class="app" id="appShell">
 
-    <!-- Search with dynamic auto-complete -->
-    <div class="search-container">
-      <svg class="search-icon" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-      <input type="text" id="searchInput" class="search-input" placeholder="Search stashed ideas, components, tags..." autocomplete="off">
-      <div id="searchResults" class="search-results"></div>
-    </div>
+    <!-- ============================== App bar ============================== -->
+    <header class="appbar">
+      <div class="appbar-start">
+        <button id="btnToggleSidebar" class="btn btn-icon btn-ghost appbar-btn" title="Show or hide the sidebar ([)" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="true">
+          <svg class="icon"><use href="#i-sidebar"/></svg>
+        </button>
+        <span class="brand">
+          <img src="favicon.png" alt="" class="brand-logo">
+          <span class="brand-title">SquirrelMap</span>
+        </span>
+      </div>
 
-    <!-- Category Pills Navigation -->
-    <div class="layer-pills-wrapper">
-      <button id="btnScrollPillsLeft" class="pills-scroll-btn hidden" title="Scroll categories left">‹</button>
-      <nav id="categoryPillsContainer" class="layer-pills" aria-label="Project Categories">
-        <button class="layer-btn active" data-category="all">All</button>
-      </nav>
-      <button id="btnScrollPillsRight" class="pills-scroll-btn hidden" title="Scroll categories right">›</button>
-      <button id="btnOpenManager" class="pills-manage-btn" title="Organize: rename categories and tags, restore deleted projects">⚙</button>
-    </div>
+      <div class="search" id="searchBox" role="search">
+        <svg class="icon search-icon"><use href="#i-search"/></svg>
+        <input type="search" id="searchInput" class="search-input" placeholder="Search projects, parts, tags or commands" autocomplete="off" aria-label="Search projects, parts, tags or commands" aria-controls="searchResults" aria-expanded="false">
+        <kbd class="search-kbd" aria-hidden="true">Ctrl K</kbd>
+        <div id="searchResults" class="search-results" role="listbox" aria-label="Search results"></div>
+      </div>
 
-    <!-- Navigation Actions -->
-    <div class="nav-actions">
-      <!-- Theme Switcher -->
-      <select id="themeSelect" class="form-select nav-theme-select" style="height: 36px; padding: 4px 10px; font-size: 0.78rem;">
-        <option value="theme-glass-dark">Glassmorphic Dark</option>
-        <option value="theme-cyberpunk">Cyberpunk Neon</option>
-        <option value="theme-celestial">Celestial Star Map</option>
-      </select>
-
-      <!-- Multi-Select Mode Toggle Button -->
-      <button id="btnToggleMultiSelect" class="btn-action" title="Toggle Multi-Select Mode to select multiple projects for Consolidated BOM or batch inspection">
-        <span class="btn-icon">☑️</span>
-        <span id="multiSelectBtnLabel" class="btn-label">Multi-Select</span>
-        <span id="multiSelectCountBadge" class="badge" style="display: none; background: #06b6d4; color: #0f172a; font-weight: 800;">0</span>
-      </button>
-
-      <!-- Consolidated BOM / Sourcing Modal Button -->
-      <button id="btnOpenBomModal" class="btn-action" title="Consolidated Bill of Materials (BOM) & Bulk-Buy Recommendations">
-        <span class="btn-icon">🛒</span>
-        <span id="bomNavBtnLabel" class="btn-label">Consolidated BOM</span>
-        <span id="sharedBomBadge" class="badge">0</span>
-      </button>
-
-      <!-- AI Brainstorm Modal Button -->
-      <button id="btnOpenAiModal" class="btn-action btn-primary" title="AI Brainstorm & Stash Idea">
-        <span class="btn-icon">💡</span>
-        <span class="btn-label">Brainstorm Idea</span>
-      </button>
-
-      <!-- Integrated Antigravity MCP Agent Chat Button -->
-      <button id="btnOpenMcpChat" class="btn-action btn-agent" style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.25), rgba(168, 85, 247, 0.25)); border-color: rgba(168, 85, 247, 0.45); color: #c084fc;" title="Open Integrated SquirrelMap MCP Agent Chat">
-        <span class="btn-icon">🤖</span>
-        <span class="btn-label">SquirrelMap Agent</span>
-      </button>
-
-      <!-- New Project Button -->
-      <button id="btnCreateNewIdea" class="btn-action" title="Create a New Project Idea">
-        <span class="btn-icon">➕</span>
-        <span class="btn-label">New Project</span>
-      </button>
-
-      <!-- Full Mindmap Export -->
-      <button id="btnExportGraph" class="btn-icon" title="Export Mindmap Data">
-        <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-      </button>
-    </div>
-  </header>
-
-  <!-- Floating Visualization & Layout Modes Toolbar -->
-  <aside class="hud-view-toolbar" aria-label="Mindmap Visualization Modes">
-    <!-- Layout Mode Dropdown -->
-    <div class="hud-mode-pill">
-      <span class="hud-mode-icon">🌐</span>
-      <label class="hud-mode-label" for="layoutModeSelect">Layout:</label>
-      <select id="layoutModeSelect" class="hud-select" title="Switch 3D Graph Layout Mode">
-        <option value="galaxy" selected>🌌 3D Galaxy (Force)</option>
-        <option value="radial">☀️ Radial Burst (DAG)</option>
-        <option value="pyramid">🏛️ Hierarchy (DAG)</option>
-        <option value="inverted">🌲 Inverted Tree (DAG)</option>
-        <option value="2d">🗺️ 2D Mindmap (Plane)</option>
-      </select>
-    </div>
-
-    <!-- Node Sizing Dropdown -->
-    <div class="hud-mode-pill">
-      <span class="hud-mode-icon">🌟</span>
-      <label class="hud-mode-label" for="nodeSizeModeSelect">Size:</label>
-      <select id="nodeSizeModeSelect" class="hud-select" title="Switch Node Sizing Metric">
-        <option value="degree" selected>🌟 Connections (Degree)</option>
-        <option value="pagerank">🎯 Centrality (PageRank)</option>
-        <option value="bom">🛒 BOM Components Count</option>
-        <option value="uniform">⚪ Uniform Minimalist</option>
-      </select>
-    </div>
-
-    <!-- Coloring Mode Dropdown -->
-    <div class="hud-mode-pill">
-      <span class="hud-mode-icon">🎨</span>
-      <label class="hud-mode-label" for="nodeColorModeSelect">Color:</label>
-      <select id="nodeColorModeSelect" class="hud-select" title="Switch Node Coloring Mode">
-        <option value="category" selected>🌐 Project Category</option>
-        <option value="status">🚦 Development Status</option>
-        <option value="degree">🔥 Connection Density</option>
-        <option value="reach">🌊 Distance from Selected</option>
-      </select>
-    </div>
-  </aside>
-
-  <!-- Floating HUD Viewport Controls -->
-  <aside class="hud-controls" aria-label="Camera and HUD Controls">
-    <div class="hud-panel">
-      <button id="btnResetCamera" class="btn-icon" title="Reset Camera View">
-        <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
-      </button>
-      <button id="btnToggleAutoRotate" class="btn-icon" title="Toggle Auto-Rotation">
-        <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
-      </button>
-      <button id="btnTakeSnapshot" class="btn-icon" title="Capture High-Res Mindmap Image (PNG)">
-        <svg viewBox="0 0 24 24"><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
-      </button>
-      <button id="btnToggleHorizon" class="btn-icon" title="Toggle Horizon Isolation (Focus on Selected Network)">
-        <svg viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
-      </button>
-    </div>
-  </aside>
-
-  <!-- HUD Graph Counters -->
-  <div class="hud-stats" aria-label="SquirrelMap Statistics">
-    <span>Ideas: <strong id="statSkillsCount">0</strong></span>
-    <span>Connections: <strong id="statEdgesCount">0</strong></span>
-    <span>Shared BOM Links: <strong id="statSharedBomCount">0</strong></span>
-    <button id="btnToggleLegend" class="hud-legend-btn" title="What the link colors and arrows mean" aria-expanded="false">Legend</button>
-  </div>
-  <div id="graphLegend" class="graph-legend" hidden>
-    <div class="graph-legend-title">Links</div>
-    <div><span class="legend-line" style="--c: #38bdf8;"></span> Shared BOM parts</div>
-    <div><span class="legend-line" style="--c: #c084fc;"></span> Synergy</div>
-    <div><span class="legend-line" style="--c: #64748b;"></span> Related</div>
-    <div><span class="legend-line legend-arrow" style="--c: #f97316;"></span> Depends on (arrow points to what it needs)</div>
-    <div><span class="legend-line legend-arrow" style="--c: #3b82f6;"></span> Sub-project (arrow points to the part)</div>
-    <div class="graph-legend-note">Only these last two have a direction. Select a project to highlight everything within 3 links.</div>
-  </div>
-
-  <!-- Idea Inspector: resizable side panel with markdown notes, BOM, connections and synergies -->
-  <aside id="inspectorPanel" class="side-panel inspector" aria-label="Idea Inspector">
-    <div id="inspectorResizeHandle" class="inspector-resize-handle" title="Drag to resize · double-click to toggle wide view"></div>
-
-    <header class="insp-header">
-      <div class="insp-header-top">
-        <input type="text" id="inspTitleInput" class="insp-title-input" placeholder="Project title…" aria-label="Project title">
-        <div class="insp-header-actions">
-          <button id="btnInspectorWide" class="panel-icon-btn" title="Wide view (notes and preview side by side)" aria-pressed="false">
-            <svg class="icon-expand" style="width: 15px; height: 15px; fill: currentColor;" viewBox="0 0 24 24"><path d="M21 11V3h-8l3.29 3.29-10 10L3 13v8h8l-3.29-3.29 10-10z"/></svg>
-            <svg class="icon-collapse" style="width: 15px; height: 15px; fill: currentColor;" viewBox="0 0 24 24"><path d="M22 3.41 16.71 8.7 20 12h-8V4l3.29 3.29L20.59 2 22 3.41zM3.41 22l5.29-5.29L12 20v-8H4l3.29 3.29L2 20.59 3.41 22z"/></svg>
+      <div class="appbar-end">
+        <button id="btnMobileSearch" class="btn btn-icon btn-ghost appbar-btn only-mobile" title="Search" aria-label="Search">
+          <svg class="icon"><use href="#i-search"/></svg>
+        </button>
+        <div class="split-btn menu-wrap hide-mobile">
+          <button id="btnCreateNewIdea" class="btn btn-primary" title="New project (N)">
+            <svg class="icon"><use href="#i-plus"/></svg><span class="btn-text">New project</span>
           </button>
-          <button id="btnFocusNode" class="panel-icon-btn" title="Focus camera on this project">
-            <svg style="width: 15px; height: 15px; fill: currentColor;" viewBox="0 0 24 24"><path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
+          <button id="btnNewMenu" class="btn btn-primary btn-split-toggle" title="More ways to add" aria-label="More ways to add a project" aria-haspopup="menu" aria-expanded="false" data-menu="newMenu">
+            <svg class="icon"><use href="#i-chevron-down"/></svg>
           </button>
-          <div class="insp-menu-wrap">
-            <button id="btnInspectorMore" class="panel-icon-btn" title="More actions" aria-haspopup="true" aria-expanded="false">
-              <svg style="width: 16px; height: 16px; fill: currentColor;" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
-            </button>
-            <div id="inspectorMoreMenu" class="insp-menu" role="menu" hidden>
-              <button class="insp-menu-item" data-action="subproject" role="menuitem">📂 New sub-project…</button>
-              <button class="insp-menu-item" data-action="merge" role="menuitem">🔀 Merge into another project…</button>
-              <button class="insp-menu-item" data-action="open" role="menuitem">📝 Open .md in external editor</button>
-              <button id="btnToggleAddToSelection" class="insp-menu-item" data-action="select" role="menuitem">☑️ <span id="btnToggleAddToSelectionText">Add to multi-selection</span></button>
-              <div class="insp-menu-sep"></div>
-              <button id="btnDeleteIdeaHeader" class="insp-menu-item danger" data-action="delete" role="menuitem">🗑 Delete project</button>
-            </div>
+          <div id="newMenu" class="menu menu-right" role="menu" hidden>
+            <button class="menu-item" role="menuitem" data-command="new-project"><svg class="icon"><use href="#i-plus"/></svg>New project<kbd>N</kbd></button>
+            <button id="btnOpenAiModal" class="menu-item" role="menuitem"><svg class="icon"><use href="#i-sparkles"/></svg>Brainstorm with AI…<kbd>B</kbd></button>
           </div>
-          <button id="btnCloseInspector" class="panel-close-btn" title="Close panel">
-            <svg style="width: 18px; height: 18px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </div>
+        <button id="btnBrainstormQuick" class="btn btn-secondary hide-mobile" data-command="brainstorm" title="Brainstorm with AI (B): turn a rough idea into a project">
+          <svg class="icon"><use href="#i-sparkles"/></svg><span class="btn-text">Brainstorm</span>
+        </button>
+        <button id="btnOpenBomModal" class="btn btn-secondary hide-mobile" title="Parts across projects (P)">
+          <svg class="icon"><use href="#i-cart"/></svg><span id="bomNavBtnLabel" class="btn-text">Parts</span><span id="sharedBomBadge" class="badge" title="Parts used by several projects">0</span>
+        </button>
+        <button id="btnOpenMcpChat" class="btn btn-secondary hide-mobile" title="Agent chat (A)" aria-controls="mcpChatDrawer" aria-expanded="false">
+          <svg class="icon"><use href="#i-bot"/></svg><span class="btn-text">Agent</span>
+        </button>
+        <div class="menu-wrap">
+          <button id="btnAppMenu" class="btn btn-icon btn-ghost appbar-btn" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false" data-menu="appMenu">
+            <svg class="icon"><use href="#i-more-v"/></svg><span class="update-dot" hidden></span>
           </button>
+          <div id="appMenu" class="menu menu-right" role="menu" hidden>
+            <button id="btnOpenManager" class="menu-item" role="menuitem"><svg class="icon"><use href="#i-folder"/></svg>Organize categories, tags &amp; trash</button>
+            <button id="btnToggleMultiSelect" class="menu-item" role="menuitem"><svg class="icon"><use href="#i-check-square"/></svg><span id="multiSelectBtnLabel">Select several projects</span><span id="multiSelectCountBadge" class="badge" style="display: none;">0</span></button>
+            <div class="menu-sep" role="separator"></div>
+            <button id="btnOpenAppearance" class="menu-item" role="menuitem"><svg class="icon"><use href="#i-palette"/></svg>Appearance…</button>
+            <button id="btnExportGraph" class="menu-item" role="menuitem"><svg class="icon"><use href="#i-download"/></svg>Export mindmap (JSON)</button>
+            <button class="menu-item" role="menuitem" data-command="snapshot"><svg class="icon"><use href="#i-camera"/></svg>Save picture of the map (PNG)</button>
+            <div class="menu-sep" role="separator"></div>
+            <button id="btnShowShortcuts" class="menu-item" role="menuitem"><svg class="icon"><use href="#i-keyboard"/></svg>Keyboard shortcuts<kbd>?</kbd></button>
+            <div class="menu-sep" role="separator"></div>
+            <button id="btnUpdateAvailable" class="menu-item menu-item-accent" role="menuitem" hidden><svg class="icon"><use href="#i-download"/></svg><span id="updateAvailableLabel">Update available</span></button>
+            <button id="btnUpdateCheck" class="menu-item" role="menuitemcheckbox" aria-checked="true" title="Asks GitHub once a day whether a newer release exists. Nothing is installed."><svg class="icon icon-check"><use href="#i-check"/></svg>Check for updates</button>
+            <div id="appVersion" class="menu-foot" hidden></div>
+          </div>
         </div>
       </div>
-      <div class="insp-meta-row">
-        <select id="inspStatusSelect" class="form-select" aria-label="Status">
-          <option value="concept">💡 Concept</option>
-          <option value="prototyping">🔬 Prototyping</option>
-          <option value="in-progress">🛠️ In Progress</option>
-          <option value="completed">🚀 Completed</option>
-          <option value="archived">📦 Archived</option>
-        </select>
-        <input type="text" id="inspCategoryInput" class="form-input" list="categoryDatalist" placeholder="Category" aria-label="Category">
-        <input type="text" id="inspTagsInput" class="form-input insp-meta-tags" placeholder="Tags, comma-separated" aria-label="Tags">
-      </div>
-      <textarea id="inspDescInput" class="insp-desc-input" rows="2" placeholder="Short description, shown in tooltips and project cards…" aria-label="Short description"></textarea>
     </header>
 
-    <nav class="inspector-tab-nav" aria-label="Inspector Tabs">
-      <button class="insp-tab-btn active" data-tab="tabNotes">📝 Notes</button>
-      <button class="insp-tab-btn" data-tab="tabBom">🛒 BOM <span id="inspBomCount" class="insp-tab-count"></span></button>
-      <button class="insp-tab-btn" data-tab="tabConnections">🔗 Connections <span id="inspConnCount" class="insp-tab-count"></span></button>
-      <button class="insp-tab-btn" data-tab="tabSimilarities">✨ Synergies</button>
-    </nav>
+    <div class="workspace" id="workspace">
 
-    <div class="panel-body insp-body">
-      <!-- ================= TAB 1: MARKDOWN NOTES ================= -->
-      <div id="tabNotes" class="insp-tab-pane active">
-        <div id="mdEditorContainer" class="md-editor-container mode-read">
-          <div class="md-toolbar">
-            <button class="md-tool-btn" data-insert="**" data-close="**" title="Bold"><b>B</b></button>
-            <button class="md-tool-btn" data-insert="*" data-close="*" title="Italic"><i>I</i></button>
-            <button class="md-tool-btn" data-insert="`" data-close="`" title="Inline Code"><code>&lt;&gt;</code></button>
-            <button class="md-tool-btn" data-insert="## " title="Heading 2">H2</button>
-            <button class="md-tool-btn" data-insert="### " title="Heading 3">H3</button>
-            <button class="md-tool-btn" data-insert="- " title="Bullet List">• List</button>
-            <button class="md-tool-btn" data-insert="- [ ] " title="Task Checkbox">☑ Task</button>
-            <button class="md-tool-btn" data-insert="[" data-close="](https://)" title="Link">🔗</button>
+      <!-- ============================== Sidebar ============================== -->
+      <aside id="sidebar" class="sidebar" aria-label="Filters and overview">
+        <div class="sidebar-head">
+          <span class="sidebar-title">Categories</span>
+          <button class="btn btn-icon btn-ghost btn-sm" title="Organize categories, tags and deleted projects" aria-label="Organize categories, tags and deleted projects" data-command="organize">
+            <svg class="icon"><use href="#i-edit"/></svg>
+          </button>
+          <button id="btnCloseSidebar" class="btn btn-icon btn-ghost btn-sm only-drawer" title="Close" aria-label="Close sidebar">
+            <svg class="icon"><use href="#i-x"/></svg>
+          </button>
+        </div>
+        <nav id="categoryPillsContainer" class="category-list" aria-label="Filter by category">
+          <button class="layer-btn active" data-category="all">All projects</button>
+        </nav>
+        <!-- kept for app.js; the list scrolls vertically now -->
+        <button id="btnScrollPillsLeft" class="hidden" hidden tabindex="-1" aria-hidden="true"></button>
+        <button id="btnScrollPillsRight" class="hidden" hidden tabindex="-1" aria-hidden="true"></button>
 
-            <div class="md-view-switch" role="group" aria-label="Notes view">
-              <button id="btnMdPreviewMode" class="md-view-btn" data-mode="read" title="Read the rendered note">Read</button>
-              <button id="btnMdEditMode" class="md-view-btn" data-mode="edit" title="Edit the markdown">Edit</button>
-              <button id="btnMdSplitMode" class="md-view-btn" data-mode="split" title="Edit with live preview side by side">Split</button>
-            </div>
-          </div>
-
-          <div class="md-panes">
-            <textarea id="inspMarkdownTextarea" class="md-textarea" spellcheck="true" placeholder="Write notes, technical specs, pinouts and design goals in markdown…"></textarea>
-            <div id="inspMarkdownPreview" class="md-preview-box" title="Double-click to edit"></div>
+        <div class="sidebar-foot">
+          <dl class="stats" aria-label="Map statistics">
+            <div><dt>Projects</dt><dd id="statSkillsCount">0</dd></div>
+            <div><dt>Links</dt><dd id="statEdgesCount">0</dd></div>
+            <div><dt>Shared parts</dt><dd id="statSharedBomCount">0</dd></div>
+          </dl>
+          <button id="btnToggleLegend" class="btn btn-ghost btn-sm btn-block" aria-expanded="false" aria-controls="graphLegend">
+            <svg class="icon"><use href="#i-info"/></svg>What the links mean
+          </button>
+          <div id="graphLegend" class="legend" hidden>
+            <div class="legend-row"><span class="legend-line" style="--c: var(--graph-shared)"></span>Shares parts</div>
+            <div class="legend-row"><span class="legend-line" style="--c: var(--graph-synergy)"></span>Synergy</div>
+            <div class="legend-row"><span class="legend-line" style="--c: var(--graph-related)"></span>Related</div>
+            <div class="legend-row"><span class="legend-line legend-arrow" style="--c: var(--graph-depends)"></span>Depends on</div>
+            <div class="legend-row"><span class="legend-line legend-arrow" style="--c: var(--graph-subproject)"></span>Sub-project</div>
+            <p class="legend-note">Only “depends on” and “sub-project” have a direction: the arrow points to what is needed or contained. Selecting a project highlights everything up to 3 links away.</p>
           </div>
         </div>
-      </div>
+      </aside>
+      <div class="drawer-scrim" id="sidebarScrim" hidden></div>
 
-      <!-- ================= TAB 2: BILL OF MATERIALS (BOM) ================= -->
-      <div id="tabBom" class="insp-tab-pane">
-        <div class="bom-section">
-          <div class="insp-hint">Components needed for this project. Shared parts are highlighted for bulk purchasing.</div>
+      <!-- ============================== Canvas ============================== -->
+      <main class="canvas" id="canvasArea" tabindex="0" aria-label="Project map. Arrow keys step through the projects.">
+        <canvas id="shaderCanvas" class="shader-canvas" hidden aria-hidden="true"></canvas>
+        <div id="shaderStill" class="shader-still" hidden aria-hidden="true"></div>
+        <div id="3d-graph" class="graph"></div>
 
-          <div class="bom-add-row">
-            <input type="text" id="newBomItemName" class="form-input" placeholder="Part name (e.g. RP2040-Zero)…">
-            <input type="number" id="newBomItemQty" class="form-input" value="1" min="1" aria-label="Quantity">
-            <button id="btnAddBomItem" class="btn-action">+ Add</button>
+        <div class="canvas-tl">
+          <div class="segmented view-switch" role="group" aria-label="Show projects as">
+            <button type="button" data-view="map" aria-pressed="true" title="3D map (L)"><svg class="icon"><use href="#i-layers"/></svg>Map</button>
+            <button type="button" data-view="list" aria-pressed="false" title="Sortable list (L)"><svg class="icon"><use href="#i-list"/></svg>List</button>
           </div>
-          <input type="text" id="newBomItemNotes" class="form-input" placeholder="Optional part notes / supplier link…">
-
-          <div id="inspBomList" class="bom-list">
-            <div class="insp-hint">No components added yet.</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ================= TAB 3: CONNECTIONS ================= -->
-      <div id="tabConnections" class="insp-tab-pane">
-        <section class="insp-section">
-          <div class="section-title">Connected projects</div>
-          <div id="inspOutgoingList" class="conn-list">
-            <div class="insp-hint">No connections yet</div>
-          </div>
-        </section>
-
-        <section class="insp-section">
-          <div class="section-title">Link to another project</div>
-          <div class="create-link-card">
-            <div class="form-row target-picker-wrapper">
-              <label class="form-label" for="targetSkillSearchInput">Target project</label>
-              <input type="text" id="targetSkillSearchInput" class="form-input" placeholder="Search project to link with…" autocomplete="off">
-              <div id="targetSearchResults" class="target-search-results"></div>
-              <div id="selectedTargetContainer" style="display: none; margin-top: 6px;"></div>
-            </div>
-
-            <div class="form-row">
-              <label class="form-label" for="linkRelationTypeSelect">Relationship</label>
-              <select id="linkRelationTypeSelect" class="form-select">
-                <option value="shared_bom">⚡ Shared BOM parts (bulk-buy)</option>
-                <option value="synergy">✨ Synergy &amp; integration</option>
-                <option value="related">💡 Related concept</option>
-                <option value="depends_on">🔗 Depends on (needs the target)</option>
-                <option value="subproject">📂 Has sub-project (target is part of this)</option>
+          <div class="menu-wrap map-only">
+            <button id="btnViewOptions" class="btn btn-secondary btn-sm canvas-chip" aria-haspopup="dialog" aria-expanded="false" data-menu="viewPopover" title="Layout, size and colour of the map">
+              <svg class="icon"><use href="#i-layers"/></svg><span>View</span><span id="viewChipLabel" class="chip-value">Galaxy</span><svg class="icon icon-sm"><use href="#i-chevron-down"/></svg>
+            </button>
+            <div id="viewPopover" class="popover" role="dialog" aria-label="View options" hidden>
+              <label class="form-label" for="layoutModeSelect">Layout</label>
+              <select id="layoutModeSelect" class="form-select">
+                <option value="galaxy" selected>Galaxy (force-directed)</option>
+                <option value="radial">Radial burst</option>
+                <option value="pyramid">Hierarchy</option>
+                <option value="inverted">Inverted tree</option>
+                <option value="2d">Flat 2D map</option>
               </select>
-              <div id="linkDirectionHint" class="link-direction-hint"></div>
-            </div>
-
-            <div class="form-row">
-              <label class="form-label" for="linkDescriptionInput">Connection notes / shared hardware</label>
-              <input type="text" id="linkDescriptionInput" class="form-input" placeholder="e.g. Both use 12V Noctua fans and barrel jacks…">
-            </div>
-
-            <div class="create-link-actions">
-              <button id="btnAiProposeLink" class="btn-action" title="Let the AI suggest the relationship and notes">✨ AI Propose</button>
-              <button id="btnEstablishLink" class="btn-action btn-primary" disabled>Establish Connection</button>
+              <label class="form-label" for="nodeSizeModeSelect">Node size</label>
+              <select id="nodeSizeModeSelect" class="form-select">
+                <option value="degree" selected>Number of links</option>
+                <option value="pagerank">Centrality</option>
+                <option value="bom">Number of parts</option>
+                <option value="uniform">All the same</option>
+              </select>
+              <label class="form-label" for="nodeColorModeSelect">Node colour</label>
+              <select id="nodeColorModeSelect" class="form-select">
+                <option value="category" selected>Category</option>
+                <option value="status">Status</option>
+                <option value="degree">Link density</option>
+                <option value="reach">Distance from selection</option>
+              </select>
+              <label class="check-row"><input type="checkbox" id="showLabelsToggle"> Show project names</label>
+              <div class="popover-actions">
+                <button class="btn btn-secondary btn-sm" data-command="reset-view"><svg class="icon"><use href="#i-home"/></svg>Reset view</button>
+                <button class="btn btn-secondary btn-sm" data-command="auto-rotate"><svg class="icon"><use href="#i-play"/></svg>Rotate</button>
+                <button class="btn btn-secondary btn-sm" data-command="focus-network" title="Show only the selected project's network"><svg class="icon"><use href="#i-focus"/></svg>Focus</button>
+              </div>
             </div>
           </div>
-        </section>
-
-        <section class="insp-section">
-          <div class="section-title insp-section-title-row">
-            <span>Network reach</span>
-            <span id="cascadeHopsSummary" class="insp-tab-count"></span>
+          <div id="activeFilterChip" class="filter-chip" hidden>
+            <span class="filter-chip-dot" id="activeFilterDot"></span><span id="activeFilterLabel"></span>
+            <button id="btnClearFilter" class="btn btn-icon btn-ghost btn-xs" aria-label="Show all projects" title="Show all projects"><svg class="icon icon-sm"><use href="#i-x"/></svg></button>
           </div>
-          <div id="inspCascadeContainer" class="cascade-tree-container"></div>
-        </section>
-      </div>
-
-      <!-- ================= TAB 4: AI SIMILARITIES ================= -->
-      <div id="tabSimilarities" class="insp-tab-pane">
-        <div class="insp-hint">Similar projects detected by shared components, common tags, and category synergy:</div>
-        <div id="inspSimilaritiesList">
-          <div class="insp-hint">Analyzing similarities…</div>
         </div>
-      </div>
+
+        <section id="projectList" class="project-list" aria-label="Projects" hidden>
+          <div class="project-list-tools">
+            <input id="projectListFilter" type="search" class="form-input" placeholder="Filter by title, tag or part" aria-label="Filter projects" autocomplete="off">
+            <span id="projectListCount" class="project-list-count" aria-live="polite"></span>
+          </div>
+          <div class="project-list-scroll">
+            <table class="project-table">
+              <thead><tr>
+                <th scope="col" data-sort="title" aria-sort="ascending"><button type="button">Project</button></th>
+                <th scope="col" data-sort="category" class="col-cat"><button type="button">Category</button></th>
+                <th scope="col" data-sort="status" class="col-status"><button type="button">Status</button></th>
+                <th scope="col" data-sort="parts" class="col-num"><button type="button">Parts</button></th>
+                <th scope="col" data-sort="links" class="col-num col-links"><button type="button">Links</button></th>
+              </tr></thead>
+              <tbody id="projectListBody"></tbody>
+            </table>
+            <div id="projectListEmpty" class="insp-hint project-list-empty" hidden>No project matches the filter.</div>
+          </div>
+        </section>
+
+        <div class="camera-bar" role="toolbar" aria-label="Camera">
+          <button id="btnResetCamera" class="btn btn-icon btn-ghost" title="Reset view (R)" aria-label="Reset view"><svg class="icon"><use href="#i-home"/></svg></button>
+          <button id="btnToggleAutoRotate" class="btn btn-icon btn-ghost" title="Rotate slowly" aria-label="Rotate slowly" aria-pressed="false"><svg class="icon icon-off"><use href="#i-play"/></svg><svg class="icon icon-on"><use href="#i-pause"/></svg></button>
+          <button id="btnToggleHorizon" class="btn btn-icon btn-ghost" title="Show only the selected project's network" aria-label="Show only the selected network" aria-pressed="false"><svg class="icon"><use href="#i-focus"/></svg></button>
+          <button id="btnTakeSnapshot" class="btn btn-icon btn-ghost" title="Save picture (PNG)" aria-label="Save picture"><svg class="icon"><use href="#i-camera"/></svg></button>
+        </div>
+
+        <div id="emptyState" class="empty-state" hidden>
+          <svg class="icon empty-icon"><use href="#i-squirrel"/></svg>
+          <h2>Nothing stashed here yet</h2>
+          <p id="emptyStateText">Add your first project, or let the AI turn a rough idea into one.</p>
+          <div class="empty-actions">
+            <button class="btn btn-primary" data-command="new-project"><svg class="icon"><use href="#i-plus"/></svg>New project</button>
+            <button class="btn btn-secondary" data-command="brainstorm"><svg class="icon"><use href="#i-sparkles"/></svg>Brainstorm with AI</button>
+          </div>
+        </div>
+
+        <!-- Several projects selected -->
+        <div id="multiSelectActionBar" class="selection-bar" style="display: none;" role="toolbar" aria-label="Selected projects">
+          <span id="multiSelectHudCount" class="selection-count">0 projects selected</span>
+          <div class="selection-actions">
+            <button id="btnViewSelectedBom" class="btn btn-secondary btn-sm" title="Parts list of the selected projects"><svg class="icon"><use href="#i-cart"/></svg>Parts (<span id="btnViewSelectedBomCount">0</span>)</button>
+            <select id="bulkStatusSelect" class="form-select form-select-sm" title="Set the status of all selected projects" aria-label="Set status">
+              <option value="">Set status…</option>
+              <option value="concept">Concept</option>
+              <option value="prototyping">Prototyping</option>
+              <option value="in-progress">In progress</option>
+              <option value="completed">Completed</option>
+              <option value="archived">Archived</option>
+            </select>
+            <button id="btnBulkCategory" class="btn btn-secondary btn-sm" title="Move to a category"><svg class="icon"><use href="#i-folder"/></svg>Category…</button>
+            <button id="btnBulkTag" class="btn btn-secondary btn-sm" title="Add a tag"><svg class="icon"><use href="#i-tag"/></svg>Tag…</button>
+            <button id="btnBulkDelete" class="btn btn-danger-ghost btn-sm bulk-danger" title="Move to Recently deleted"><svg class="icon"><use href="#i-trash"/></svg>Delete</button>
+            <span class="selection-sep" aria-hidden="true"></span>
+            <button id="btnDeselectAllNodes" class="btn btn-ghost btn-sm" title="Clear the selection">Clear</button>
+            <button id="btnExitMultiSelect" class="btn btn-ghost btn-sm" title="Leave selection mode (Esc)">Done</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- ============================== Inspector ============================== -->
+      <aside id="inspectorPanel" class="panel inspector" aria-label="Project details">
+        <div id="inspectorResizeHandle" class="resize-handle" title="Drag to resize · double-click for wide view" role="separator" aria-orientation="vertical"></div>
+
+        <header class="panel-header insp-header">
+          <div class="insp-header-top">
+            <button class="btn btn-icon btn-ghost only-mobile sheet-back" data-close-panel="inspectorPanel" aria-label="Back to map"><svg class="icon"><use href="#i-chevron-left"/></svg></button>
+            <textarea id="inspTitleInput" class="insp-title-input" rows="1" placeholder="Project title" aria-label="Project title" spellcheck="false"></textarea>
+            <div class="insp-header-actions">
+              <button id="btnInspectorWide" class="btn btn-icon btn-ghost hide-mobile" title="Wide view (notes and preview side by side)" aria-label="Wide view" aria-pressed="false">
+                <svg class="icon icon-expand"><use href="#i-maximize"/></svg><svg class="icon icon-collapse"><use href="#i-minimize"/></svg>
+              </button>
+              <button id="btnFocusNode" class="btn btn-icon btn-ghost" title="Show on the map" aria-label="Show on the map"><svg class="icon"><use href="#i-crosshair"/></svg></button>
+              <div class="menu-wrap insp-menu-wrap">
+                <button id="btnInspectorMore" class="btn btn-icon btn-ghost" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">
+                  <svg class="icon"><use href="#i-more-v"/></svg>
+                </button>
+                <div id="inspectorMoreMenu" class="menu menu-right insp-menu" role="menu" hidden>
+                  <button class="menu-item insp-menu-item" data-action="subproject" role="menuitem"><svg class="icon"><use href="#i-folder-plus"/></svg>New sub-project…</button>
+                  <button class="menu-item insp-menu-item" data-action="merge" role="menuitem"><svg class="icon"><use href="#i-merge"/></svg>Merge into another project…</button>
+                  <button class="menu-item insp-menu-item" data-action="open" role="menuitem"><svg class="icon"><use href="#i-external"/></svg>Open note in external editor</button>
+                  <button id="btnToggleAddToSelection" class="menu-item insp-menu-item" data-action="select" role="menuitem"><svg class="icon"><use href="#i-check-square"/></svg><span id="btnToggleAddToSelectionText">Add to selection</span></button>
+                  <div class="menu-sep insp-menu-sep" role="separator"></div>
+                  <button id="btnDeleteIdeaHeader" class="menu-item insp-menu-item danger" data-action="delete" role="menuitem"><svg class="icon"><use href="#i-trash"/></svg>Delete project</button>
+                </div>
+              </div>
+              <button id="btnCloseInspector" class="btn btn-icon btn-ghost panel-close-btn hide-mobile" title="Close (Esc)" aria-label="Close project details"><svg class="icon"><use href="#i-x"/></svg></button>
+            </div>
+          </div>
+          <div class="insp-meta-row">
+            <div class="meta-field">
+              <label class="field-cap" for="inspStatusSelect">Status</label>
+              <select id="inspStatusSelect" class="form-select form-select-sm status-select">
+                <option value="concept">Concept</option>
+                <option value="prototyping">Prototyping</option>
+                <option value="in-progress">In progress</option>
+                <option value="completed">Completed</option>
+                <option value="archived">Archived</option>
+              </select>
+            </div>
+            <div class="meta-field">
+              <label class="field-cap" for="inspCategoryInput">Category</label>
+              <input type="text" id="inspCategoryInput" class="form-input form-input-sm" list="categoryDatalist" placeholder="General">
+            </div>
+            <div class="meta-field insp-meta-tags">
+              <label class="field-cap" for="inspTagsInput">Tags</label>
+              <input type="text" id="inspTagsInput" class="form-input form-input-sm" placeholder="Comma-separated">
+            </div>
+          </div>
+          <label class="field-cap" for="inspDescInput">Description</label>
+          <textarea id="inspDescInput" class="insp-desc-input" rows="2" placeholder="Short description (shown in tooltips and cards)" aria-label="Short description"></textarea>
+        </header>
+
+        <nav class="tabs inspector-tab-nav" role="tablist" aria-label="Project sections">
+          <button class="tab insp-tab-btn active" data-tab="tabNotes" role="tab">Notes</button>
+          <button class="tab insp-tab-btn" data-tab="tabBom" role="tab">Parts <span id="inspBomCount" class="tab-count insp-tab-count"></span></button>
+          <button class="tab insp-tab-btn" data-tab="tabConnections" role="tab">Links <span id="inspConnCount" class="tab-count insp-tab-count"></span></button>
+          <button class="tab insp-tab-btn" data-tab="tabSimilarities" role="tab">Similar</button>
+        </nav>
+
+        <div class="panel-body insp-body">
+          <!-- Notes -->
+          <div id="tabNotes" class="insp-tab-pane active" role="tabpanel">
+            <div id="mdEditorContainer" class="md-editor-container mode-read">
+              <div class="md-toolbar">
+                <div class="md-format" role="group" aria-label="Formatting">
+                  <button class="md-tool-btn" data-insert="**" data-close="**" title="Bold" aria-label="Bold"><b>B</b></button>
+                  <button class="md-tool-btn" data-insert="*" data-close="*" title="Italic" aria-label="Italic"><i>I</i></button>
+                  <button class="md-tool-btn" data-insert="`" data-close="`" title="Code" aria-label="Code"><code>&lt;/&gt;</code></button>
+                  <button class="md-tool-btn" data-insert="## " title="Heading" aria-label="Heading">H2</button>
+                  <button class="md-tool-btn" data-insert="### " title="Sub-heading" aria-label="Sub-heading">H3</button>
+                  <button class="md-tool-btn" data-insert="- " title="Bullet list" aria-label="Bullet list">•</button>
+                  <button class="md-tool-btn" data-insert="- [ ] " title="Task" aria-label="Task">☐</button>
+                  <button class="md-tool-btn" data-insert="[" data-close="](https://)" title="Link" aria-label="Link"><svg class="icon icon-sm"><use href="#i-link"/></svg></button>
+                </div>
+                <div class="segmented md-view-switch" role="group" aria-label="Notes view">
+                  <button id="btnMdPreviewMode" class="md-view-btn" data-mode="read" title="Read the rendered note">Read</button>
+                  <button id="btnMdEditMode" class="md-view-btn" data-mode="edit" title="Edit the Markdown">Edit</button>
+                  <button id="btnMdSplitMode" class="md-view-btn" data-mode="split" title="Edit with live preview side by side">Split</button>
+                </div>
+              </div>
+              <div class="md-panes">
+                <textarea id="inspMarkdownTextarea" class="md-textarea" spellcheck="true" placeholder="Notes, specs, pinouts and goals, in Markdown…" aria-label="Notes (Markdown)"></textarea>
+                <div id="inspMarkdownPreview" class="md-preview-box markdown" title="Double-click to edit"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Parts -->
+          <div id="tabBom" class="insp-tab-pane" role="tabpanel">
+            <p class="hint insp-hint">Parts this project needs. Parts other projects also use are marked, so you can buy them together.</p>
+            <div class="bom-add">
+              <div class="bom-add-row">
+                <input type="text" id="newBomItemName" class="form-input" list="partsDatalist" placeholder="Part, e.g. RP2040-Zero" aria-label="Part name" autocomplete="off">
+                <input type="number" id="newBomItemQty" class="form-input bom-qty" value="1" min="1" aria-label="Quantity">
+                <button id="btnAddBomItem" class="btn btn-primary"><svg class="icon"><use href="#i-plus"/></svg>Add</button>
+              </div>
+              <input type="text" id="newBomItemNotes" class="form-input" placeholder="Notes or supplier link (optional)" aria-label="Part notes">
+            </div>
+            <div id="inspBomList" class="bom-list">
+              <div class="insp-hint">No parts yet.</div>
+            </div>
+          </div>
+
+          <!-- Links -->
+          <div id="tabConnections" class="insp-tab-pane" role="tabpanel">
+            <section class="insp-section">
+              <h3 class="section-title">Linked projects</h3>
+              <div id="inspOutgoingList" class="conn-list"><div class="insp-hint">No links yet</div></div>
+            </section>
+
+            <section class="insp-section">
+              <h3 class="section-title">Link to another project</h3>
+              <div class="card create-link-card">
+                <div class="form-row target-picker-wrapper">
+                  <label class="form-label" for="targetSkillSearchInput">Project</label>
+                  <input type="text" id="targetSkillSearchInput" class="form-input" placeholder="Search a project to link…" autocomplete="off">
+                  <div id="targetSearchResults" class="target-search-results"></div>
+                  <div id="selectedTargetContainer" style="display: none;"></div>
+                </div>
+                <div class="form-row">
+                  <label class="form-label" for="linkRelationTypeSelect">Relationship</label>
+                  <select id="linkRelationTypeSelect" class="form-select">
+                    <option value="shared_bom">Shares parts (buy together)</option>
+                    <option value="synergy">Synergy</option>
+                    <option value="related">Related idea</option>
+                    <option value="depends_on">Depends on (needs the other project)</option>
+                    <option value="subproject">Has sub-project (the other is part of this)</option>
+                  </select>
+                  <div id="linkDirectionHint" class="link-direction-hint"></div>
+                </div>
+                <div class="form-row">
+                  <label class="form-label" for="linkDescriptionInput">Note</label>
+                  <input type="text" id="linkDescriptionInput" class="form-input" placeholder="e.g. Both use 12 V Noctua fans">
+                </div>
+                <div class="form-actions create-link-actions">
+                  <button id="btnAiProposeLink" class="btn btn-ghost" title="Let the AI suggest the relationship and the note"><svg class="icon"><use href="#i-sparkles"/></svg>Suggest</button>
+                  <button id="btnEstablishLink" class="btn btn-primary" disabled>Link projects</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="insp-section">
+              <h3 class="section-title insp-section-title-row"><span>Further away</span><span id="cascadeHopsSummary" class="tab-count insp-tab-count"></span></h3>
+              <div id="inspCascadeContainer" class="cascade-tree-container"></div>
+            </section>
+          </div>
+
+          <!-- Similar -->
+          <div id="tabSimilarities" class="insp-tab-pane" role="tabpanel">
+            <p class="hint insp-hint">Projects that share parts, tags or a category with this one.</p>
+            <div id="inspSimilaritiesList"><div class="insp-hint">Looking for similar projects…</div></div>
+          </div>
+        </div>
+
+        <footer class="panel-footer insp-footer">
+          <span id="markdownSaveStatus" class="insp-save-status" role="status">All changes saved</span>
+          <button id="btnInspectorDeselectAll" class="btn btn-ghost btn-sm insp-deselect-btn" style="display: none;" title="Clear the selection">Clear selection</button>
+          <button id="btnSaveAllChanges" hidden class="btn btn-primary btn-sm" title="Save now (Ctrl+S). Changes also save on their own.">Save</button>
+        </footer>
+      </aside>
+
+      <!-- ============================== Agent chat ============================== -->
+      <aside id="mcpChatDrawer" class="panel chat-drawer" aria-label="Agent chat">
+        <div id="chatResizeHandle" class="resize-handle chat-resize-handle" title="Drag to resize" role="separator" aria-orientation="vertical"></div>
+
+        <header class="panel-header chat-header">
+          <button class="btn btn-icon btn-ghost only-mobile sheet-back" data-close-panel="mcpChatDrawer" aria-label="Back to map"><svg class="icon"><use href="#i-chevron-left"/></svg></button>
+          <div id="activeAgentBadge" class="active-agent-badge" title="Agent settings" role="button" tabindex="0">
+            <span id="activeAgentIcon" class="agent-avatar" aria-hidden="true">🤖</span>
+            <span class="agent-heading">
+              <span class="agent-title">Agent</span>
+              <span id="activeAgentLabel" class="agent-sub">Agent</span>
+            </span>
+          </div>
+          <div class="chat-header-actions">
+            <button id="btnChatHistory" class="btn btn-icon btn-ghost" title="Earlier chats" aria-label="Earlier chats"><svg class="icon"><use href="#i-history"/></svg></button>
+            <button id="btnClearMcpChat" class="btn btn-icon btn-ghost" title="New chat (the current one stays in history)" aria-label="New chat"><svg class="icon"><use href="#i-plus"/></svg></button>
+            <button id="btnOpenChatSettings" class="btn btn-icon btn-ghost" title="Agent settings" aria-label="Agent settings"><svg class="icon"><use href="#i-settings"/></svg></button>
+            <button id="btnExpandMcpChat" class="btn btn-icon btn-ghost hide-mobile" title="Wider" aria-label="Wider chat"><svg class="icon"><use href="#i-maximize"/></svg></button>
+            <button id="btnCloseMcpChat" class="btn btn-icon btn-ghost hide-mobile" title="Close (Esc)" aria-label="Close chat"><svg class="icon"><use href="#i-x"/></svg></button>
+          </div>
+        </header>
+
+        <div id="acpBar" class="acp-bar" style="display: none;"></div>
+
+        <!-- Earlier chats (covers the chat) -->
+        <div id="chatHistoryPanel" class="chat-overlay chat-settings-panel" style="display: none;">
+          <div class="chat-overlay-header chat-settings-header">
+            <strong>Earlier chats</strong>
+            <div class="chat-overlay-actions">
+              <button id="btnNewChat" class="btn btn-secondary btn-sm"><svg class="icon"><use href="#i-plus"/></svg>New chat</button>
+              <button id="btnCloseChatHistory" class="btn btn-icon btn-ghost btn-sm" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+            </div>
+          </div>
+          <div id="chatHistoryList" class="chat-overlay-body chat-settings-body chat-history-list"></div>
+        </div>
+
+        <!-- Agent settings (covers the chat) -->
+        <div id="chatSettingsPanel" class="chat-overlay chat-settings-panel" style="display: none;">
+          <div class="chat-overlay-header chat-settings-header">
+            <strong>Agent settings</strong>
+            <button id="btnCloseChatSettings" class="btn btn-icon btn-ghost btn-sm" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+          </div>
+          <div class="chat-overlay-body chat-settings-body">
+            <div class="form-row">
+              <label class="form-label" for="agentProviderSelect">Provider</label>
+              <select id="agentProviderSelect" class="form-select">
+                <option value="acp">Coding agent (Claude Code, Antigravity, OpenCode, Codex…)</option>
+                <option value="codex">OpenAI-compatible API</option>
+                <option value="ollama">Local Ollama</option>
+                <option value="custom">Custom endpoint</option>
+              </select>
+            </div>
+
+            <div id="settingsSectionAcp" class="agent-config-section">
+              <div class="acp-settings-head">
+                <span class="form-label">Agent</span>
+                <button id="btnAcpRefresh" class="btn btn-icon btn-ghost btn-sm" title="Look for installed agents again" aria-label="Look for agents again"><svg class="icon"><use href="#i-refresh"/></svg></button>
+              </div>
+              <div id="acpAgentList" class="acp-agent-list"><div class="acp-hint">Looking for agents…</div></div>
+              <details class="acp-details">
+                <summary>Not installed</summary>
+                <div id="acpMissingList"></div>
+              </details>
+              <details class="acp-details">
+                <summary>Add another ACP agent</summary>
+                <input type="text" id="acpCustomName" class="form-input" placeholder="Name, e.g. My agent" aria-label="Agent name">
+                <input type="text" id="acpCustomCommand" class="form-input" placeholder="Command that starts it in ACP mode, e.g. my-agent --acp" aria-label="Agent command">
+                <button id="btnAcpAddCustom" class="btn btn-secondary btn-sm">Add agent</button>
+              </details>
+              <label class="form-label" for="acpPermissionMode">What the agent may do without asking</label>
+              <select id="acpPermissionMode" class="form-select">
+                <option value="ask">Ask before every tool call</option>
+                <option value="edits">Change the mindmap, ask for anything else</option>
+                <option value="all">Everything, never ask</option>
+              </select>
+              <div id="acpAlwaysAllow"></div>
+              <label class="form-label" for="acpInstructions">Custom instructions</label>
+              <textarea id="acpInstructions" class="form-input" rows="3" maxlength="4000" placeholder="Told to every new agent session, e.g. answer in German"></textarea>
+              <p class="hint">Uses the agent you already have installed and signed in, over the Agent Client Protocol. It works on your mindmap through SquirrelMap's own tools; deleted projects go to Recently deleted.</p>
+            </div>
+
+            <div id="settingsSectionCodex" class="agent-config-section" style="display: none;">
+              <label class="form-label" for="codexModelInput">Model</label>
+              <input type="text" id="codexModelInput" class="form-input" value="gpt-4o" placeholder="gpt-4o">
+              <label class="form-label" for="codexApiKeyInput">API key</label>
+              <input type="password" id="codexApiKeyInput" class="form-input" placeholder="sk-…">
+              <label class="form-label" for="codexBaseUrlInput">Endpoint</label>
+              <input type="text" id="codexBaseUrlInput" class="form-input" value="https://api.openai.com/v1/chat/completions">
+            </div>
+
+            <div id="settingsSectionOllama" class="agent-config-section" style="display: none;">
+              <label class="form-label" for="ollamaModelSelect">Model</label>
+              <select id="ollamaModelSelect" class="form-select">
+                <option value="llama3.1:8b">llama3.1:8b</option>
+              </select>
+              <label class="form-label" for="ollamaEndpointInput">Endpoint</label>
+              <input type="text" id="ollamaEndpointInput" class="form-input" value="http://localhost:11434/api/chat">
+            </div>
+
+            <div id="settingsSectionCustom" class="agent-config-section" style="display: none;">
+              <label class="form-label" for="customAgentNameInput">Name</label>
+              <input type="text" id="customAgentNameInput" class="form-input" value="Custom Agent">
+              <label class="form-label" for="customEndpointInput">Endpoint (OpenAI-compatible)</label>
+              <input type="text" id="customEndpointInput" class="form-input" placeholder="http://localhost:8000/v1/chat/completions">
+              <label class="form-label" for="customApiKeyInput">API key (if needed)</label>
+              <input type="password" id="customApiKeyInput" class="form-input">
+              <label class="form-label" for="customModelInput">Model</label>
+              <input type="text" id="customModelInput" class="form-input" placeholder="custom-model">
+            </div>
+          </div>
+          <div class="chat-overlay-footer">
+            <button id="btnSaveAgentSettings" class="btn btn-primary btn-block">Save</button>
+          </div>
+        </div>
+
+        <div id="mcpChatMessages" class="chat-messages-container" aria-live="polite"></div>
+
+        <div class="chat-input-area">
+          <div id="chatMentionPopup" class="chat-mention-popup" style="display: none;">
+            <div class="mention-popup-header">Add a project as context</div>
+            <div id="chatMentionList" class="mention-popup-list" role="listbox"></div>
+          </div>
+
+          <div class="chat-unified-input-box" id="chatUnifiedInputBox">
+            <div id="voiceRecordingHud" class="voice-recording-hud" style="display: none;">
+              <div class="voice-hud-indicator">
+                <span class="recording-pulse-dot"></span>
+                <span class="recording-label">Recording…</span>
+                <span id="voiceDurationCounter" class="recording-timer">00:00</span>
+              </div>
+              <div class="voice-hud-actions">
+                <button id="btnCancelVoice" class="btn btn-ghost btn-sm voice-hud-btn btn-cancel">Cancel</button>
+                <button id="btnStopVoice" class="btn btn-primary btn-sm voice-hud-btn btn-stop">Stop &amp; send</button>
+              </div>
+            </div>
+            <div id="acpAttachments" class="acp-attachments" style="display: none;"></div>
+            <div class="chat-inner-input-row" id="chatInputRow">
+              <div id="mcpChatInput" class="chat-editable-input" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message" data-placeholder="Message the agent — type @ to add a project"></div>
+              <div class="chat-input-tools">
+                <input type="file" id="acpFileInput" multiple hidden accept="image/*,.pdf,.txt,.md,.json,.csv,.yaml,.yml,.toml,.py,.js,.ts,.html,.css,.xml,.log,.ino,.c,.h,.cpp,.scad">
+                <button id="btnAttachFiles" class="btn btn-icon btn-ghost btn-chat-mic" title="Attach pictures, PDFs or text files" aria-label="Attach files"><svg class="icon"><use href="#i-paperclip"/></svg></button>
+                <button id="btnVoiceRecord" class="btn btn-icon btn-ghost btn-chat-mic" title="Speak an idea (transcribed with Whisper)" aria-label="Record voice"><svg class="icon"><use href="#i-mic"/></svg></button>
+                <button id="btnStopAgent" class="btn btn-icon btn-chat-send btn-chat-stop" title="Stop the agent" aria-label="Stop the agent" style="display: none;"><svg class="icon"><use href="#i-stop"/></svg></button>
+                <button id="btnSendMcpChat" class="btn btn-icon btn-primary btn-chat-send" title="Send (Enter)" aria-label="Send"><svg class="icon"><use href="#i-send"/></svg></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
     </div>
 
-    <footer class="insp-footer">
-      <span id="markdownSaveStatus" class="insp-save-status">All changes saved</span>
-      <button id="btnInspectorDeselectAll" class="btn-action btn-sm insp-deselect-btn" style="display: none;" title="Deselect all selected projects">Deselect all</button>
-      <button id="btnSaveAllChanges" class="btn-action btn-primary btn-sm" title="Save now (Ctrl+S). Changes are also saved automatically.">Save</button>
-    </footer>
-  </aside>
+    <!-- ============================== Phone navigation ============================== -->
+    <nav class="bottom-nav" aria-label="Main">
+      <button class="bottom-nav-item" data-command="filters"><svg class="icon"><use href="#i-sidebar"/></svg><span>Filters</span></button>
+      <button class="bottom-nav-item" data-command="search"><svg class="icon"><use href="#i-search"/></svg><span>Search</span></button>
+      <button class="bottom-nav-item bottom-nav-primary" data-command="add-sheet"><svg class="icon"><use href="#i-plus"/></svg><span>Add</span></button>
+      <button class="bottom-nav-item" data-command="parts"><svg class="icon"><use href="#i-cart"/></svg><span>Parts</span><span id="bottomNavPartsBadge" class="badge nav-badge" hidden></span></button>
+      <button class="bottom-nav-item" data-command="agent"><svg class="icon"><use href="#i-bot"/></svg><span>Agent</span></button>
+    </nav>
+  </div>
 
-  <!-- Consolidated Bill of Materials (BOM) Sourcing Modal -->
+  <!-- ============================== Dialogs ============================== -->
+
+  <!-- Parts across projects -->
   <div id="bomModalBackdrop" class="modal-backdrop" aria-hidden="true">
-    <div class="modal-window" style="max-width: 850px;">
+    <div class="modal-window dialog dialog-lg" role="dialog" aria-modal="true" aria-labelledby="bomModalTitle">
       <div class="modal-header">
-        <div style="display: flex; align-items: center; gap: 10px;">
-          <span style="font-size: 1.3rem;">🛒</span>
-          <div>
-            <h2 id="bomModalTitle" class="modal-title">SquirrelMap Consolidated BOM</h2>
-            <div id="bomModalSubtitle" style="font-size: 0.75rem; color: var(--text-muted);">Aggregated hardware and components across stashed projects for bulk purchasing.</div>
-            <div id="bomScopeSelector" style="display: flex; gap: 6px; margin-top: 6px;">
-              <button id="btnBomScopeSelected" class="btn-action btn-sm" style="font-size: 0.72rem; padding: 2px 8px; display: none;">
-                🎯 Selected Projects (<span id="bomSelectedCountBadge">0</span>)
-              </button>
-              <button id="btnBomScopeAll" class="btn-action btn-sm active-cyan" style="font-size: 0.72rem; padding: 2px 8px;">
-                🌐 All Projects
-              </button>
-            </div>
-          </div>
+        <div class="modal-heading">
+          <h2 id="bomModalTitle" class="modal-title">Parts across projects</h2>
+          <p id="bomModalSubtitle" class="modal-subtitle">Every part your projects need, with the ones several projects share, so you can buy them together.</p>
         </div>
-        <button id="btnCloseBomModal" class="panel-close-btn">
-          <svg style="width: 18px; height: 18px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
+        <button id="btnCloseBomModal" class="btn btn-icon btn-ghost panel-close-btn" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
-
-      <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
-        <!-- Summary Stats Banner -->
-        <div style="display: flex; gap: 12px; margin-bottom: 16px;">
-          <div style="flex: 1; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 10px 14px;">
-            <div style="font-size: 0.74rem; color: #34d399; font-weight: 700; text-transform: uppercase;">Bulk-Buy Opportunities</div>
-            <div id="bomSharedCount" style="font-size: 1.4rem; font-weight: 800; color: #f8fafc;">0 Parts</div>
-          </div>
-          <div style="flex: 1; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 8px; padding: 10px 14px;">
-            <div style="font-size: 0.74rem; color: #38bdf8; font-weight: 700; text-transform: uppercase;">Total Unique Parts</div>
-            <div id="bomTotalCount" style="font-size: 1.4rem; font-weight: 800; color: #f8fafc;">0 Items</div>
-          </div>
+      <div class="modal-toolbar">
+        <div id="bomScopeSelector" class="segmented" role="group" aria-label="Which projects">
+          <button id="btnBomScopeAll" class="btn btn-sm active-cyan">All projects</button>
+          <button id="btnBomScopeSelected" class="btn btn-sm" style="display: none;" aria-label="Selected projects">Selected (<span id="bomSelectedCountBadge">0</span>)</button>
         </div>
-
-        <!-- Recommendations Section -->
-        <div id="bomRecommendationsContainer" style="margin-bottom: 16px;"></div>
-
-        <!-- Parts Grid -->
-        <div class="section-title">All Stashed Components</div>
+        <span class="toolbar-spacer"></span>
+        <button id="btnCopyPartsList" class="btn btn-ghost btn-sm" title="Copy the parts list as text, for a shop's quick order or a note"><svg class="icon"><use href="#i-copy"/></svg>Copy list</button>
+        <button id="btnDownloadPartsCsv" class="btn btn-ghost btn-sm" title="Download the parts list as a CSV spreadsheet"><svg class="icon"><use href="#i-download"/></svg>CSV</button>
+      </div>
+      <div class="modal-body">
+        <dl class="metric-row">
+          <div class="metric"><dt class="metric-label">Shared by several projects</dt><dd id="bomSharedCount" class="metric-value">0 parts</dd></div>
+          <div class="metric"><dt class="metric-label">Different parts</dt><dd id="bomTotalCount" class="metric-value">0 parts</dd></div>
+        </dl>
+        <div id="bomRecommendationsContainer" class="bom-recommendations" hidden></div>
         <div id="bomGridContainer" class="bulk-buy-grid"></div>
       </div>
     </div>
   </div>
 
-  <!-- Interactive AI Brainstorm Modal -->
+  <!-- Brainstorm with AI -->
   <div id="aiModalBackdrop" class="modal-backdrop" aria-hidden="true">
-    <div class="modal-window">
+    <div class="modal-window dialog dialog-md" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
       <div class="modal-header">
-        <h2 class="modal-title">🐿️ SquirrelMap Idea Brainstorm & Auto-Categorizer</h2>
-        <button id="btnCloseAiModal" class="panel-close-btn">
-          <svg style="width: 18px; height: 18px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
+        <div class="modal-heading">
+          <h2 id="aiModalTitle" class="modal-title">Brainstorm with AI</h2>
+          <p class="modal-subtitle">Describe a rough idea. The agent turns it into a project with a category, tags, parts and notes for you to review.</p>
+        </div>
+        <button id="btnCloseAiModal" class="btn btn-icon btn-ghost panel-close-btn" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
-
       <div class="modal-body">
-        <div class="form-row" style="margin-bottom: 12px;">
-          <label class="form-label">What idea do you want to stash? (Rough Goal / Concept)</label>
-          <textarea id="aiTopicInput" class="form-textarea" rows="3" placeholder="e.g. A motorized solder wire feeder with a foot pedal that leaves both hands free..."></textarea>
+        <div class="form-row">
+          <label class="form-label" for="aiTopicInput">Your idea</label>
+          <textarea id="aiTopicInput" class="form-textarea" rows="4" placeholder="e.g. A motorized solder feeder with a foot pedal, so both hands stay free"></textarea>
         </div>
-
-        <div style="display: flex; gap: 12px; margin-bottom: 12px;">
-          <div class="form-row" style="flex: 1;">
-            <label class="form-label">Suggested Category (optional)</label>
-            <input type="text" id="aiCategoryInput" class="form-input" list="categoryDatalist" placeholder="Leave blank for AI auto-categorization, or type new/pick existing...">
+        <div class="form-grid">
+          <div class="form-row">
+            <label class="form-label" for="aiCategoryInput">Category <span class="optional">optional</span></label>
+            <input type="text" id="aiCategoryInput" class="form-input" list="categoryDatalist" placeholder="Let the AI choose">
           </div>
-          <div class="form-row" style="width: 180px;">
-            <label class="form-label">AI Model</label>
-            <select id="aiModelSelect" class="form-select">
-              <option value="gemini-3.8-flash-low">Gemini 3.8 Flash (Low) — Fast & Default</option>
-              <option value="gemini-3.8-flash-high">Gemini 3.8 Flash (High)</option>
-              <option value="gemini-4-argon-medium">Gemini 4 Argon (Medium)</option>
-              <option value="claude-sonnet-5-5-medium">Claude Sonnet 5.5 (Medium)</option>
-              <option value="claude-opus-5-5-high">Claude Opus 5.5 (High)</option>
+          <div class="form-row">
+            <label class="form-label" for="aiModelSelect">Model</label>
+            <select id="aiModelSelect" class="form-select" title="The chat agent's models">
+              <option value="">Agent's current model</option>
             </select>
           </div>
         </div>
-
-        <button id="btnTriggerAiGenerate" class="btn-action btn-primary" style="align-self: flex-start;">✨ Brainstorm, Categorize & Stash in Mindmap</button>
-
-        <!-- Preview Section -->
-        <div id="diffPreviewSection" style="display: none; border-top: 1px solid var(--glass-border); padding-top: 16px; margin-top: 14px;">
-          <div id="brainstormPreviewCard" class="bulk-buy-card" style="border-color: rgba(56, 189, 248, 0.4);"></div>
+        <div><button id="btnTriggerAiGenerate" class="btn btn-secondary"><svg class="icon"><use href="#i-sparkles"/></svg>Draft the project</button></div>
+        <div id="diffPreviewSection" class="brainstorm-preview" style="display: none;">
+          <div id="brainstormPreviewCard" class="bulk-buy-card"></div>
         </div>
       </div>
-
       <div class="modal-footer">
-        <span style="font-size: 0.76rem; color: var(--text-muted);">Saves directly to a standalone local Markdown file in <code>ideas/</code></span>
-        <div style="display: flex; gap: 8px;">
-          <button id="btnCancelAiModal" class="btn-action">Cancel</button>
-          <button id="btnCommitMerge" class="btn-action btn-primary" disabled>Accept & View in 3D Mindmap</button>
+        <span class="modal-footnote">Saved as a Markdown note in your ideas folder.</span>
+        <div class="modal-actions">
+          <button id="btnCancelAiModal" class="btn btn-ghost">Cancel</button>
+          <button id="btnCommitMerge" class="btn btn-primary" disabled>Add to map</button>
         </div>
       </div>
     </div>
   </div>
 
-    <!-- Create New Project / Idea Modal -->
+  <!-- New project -->
   <div id="newIdeaModalBackdrop" class="modal-backdrop" aria-hidden="true">
-    <div class="modal-window" style="max-width: 500px;">
+    <div class="modal-window dialog dialog-sm" role="dialog" aria-modal="true" aria-labelledby="newIdeaTitle">
       <div class="modal-header">
-        <div style="display: flex; align-items: center; gap: 10px;">
-          <span style="font-size: 1.3rem;">➕</span>
-          <h2 class="modal-title">Create New Project</h2>
-        </div>
-        <button id="btnCloseNewIdeaModal" class="panel-close-btn" title="Close">
-          <svg style="width: 18px; height: 18px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
+        <h2 id="newIdeaTitle" class="modal-title">New project</h2>
+        <button id="btnCloseNewIdeaModal" class="btn btn-icon btn-ghost panel-close-btn" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
-
-      <div class="modal-body" style="padding: 16px 20px;">
-        <div class="form-row" style="margin-bottom: 12px;">
-          <label class="form-label" for="newIdeaTitleInput">Project Title</label>
-          <input type="text" id="newIdeaTitleInput" class="form-input" placeholder="e.g. Motorized Camera Slider, Smart Soldering Stand...">
+      <div class="modal-body">
+        <div class="form-row">
+          <label class="form-label" for="newIdeaTitleInput">Title</label>
+          <input type="text" id="newIdeaTitleInput" class="form-input" placeholder="e.g. Motorized camera slider" required>
         </div>
-
-        <div style="display: flex; gap: 12px; margin-bottom: 12px;">
-          <div style="flex: 1;">
+        <div class="form-grid">
+          <div class="form-row">
             <label class="form-label" for="newIdeaCategoryInput">Category</label>
-            <input type="text" id="newIdeaCategoryInput" class="form-input" list="categoryDatalist" placeholder="Select or type new category...">
+            <input type="text" id="newIdeaCategoryInput" class="form-input" list="categoryDatalist" placeholder="Pick or type a new one">
           </div>
-          <div style="width: 140px;">
-            <label class="form-label" for="newIdeaStatusSelect">Initial Status</label>
+          <div class="form-row">
+            <label class="form-label" for="newIdeaStatusSelect">Status</label>
             <select id="newIdeaStatusSelect" class="form-select">
-              <option value="concept">💡 Concept</option>
-              <option value="prototyping">🔬 Prototyping</option>
-              <option value="in-progress">🛠️ In Progress</option>
-              <option value="completed">🚀 Completed</option>
+              <option value="concept">Concept</option>
+              <option value="prototyping">Prototyping</option>
+              <option value="in-progress">In progress</option>
+              <option value="completed">Completed</option>
             </select>
           </div>
         </div>
-
-        <div class="form-row" style="margin-bottom: 12px;">
-          <label class="form-label" for="newIdeaDescInput">Short Overview / Goal</label>
-          <textarea id="newIdeaDescInput" class="form-textarea" rows="2" placeholder="Brief summary of what this project aims to accomplish..."></textarea>
-        </div>
-
         <div class="form-row">
-          <label class="form-label" for="newIdeaTagsInput">Tags (comma-separated)</label>
-          <input type="text" id="newIdeaTagsInput" class="form-input" placeholder="e.g. esp32, 3d-printing, stepper-motor">
+          <label class="form-label" for="newIdeaDescInput">Short description <span class="optional">optional</span></label>
+          <textarea id="newIdeaDescInput" class="form-textarea" rows="2" placeholder="What should it do?"></textarea>
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="newIdeaTagsInput">Tags <span class="optional">optional, comma-separated</span></label>
+          <input type="text" id="newIdeaTagsInput" class="form-input" placeholder="esp32, 3d-printing">
         </div>
       </div>
-
-      <div class="modal-footer" style="padding: 12px 20px; display: flex; justify-content: flex-end; gap: 10px;">
-        <button id="btnCancelNewIdeaModal" class="btn-action">Cancel</button>
-        <button id="btnSubmitNewIdeaModal" class="btn-action btn-primary">Create Project</button>
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-actions">
+          <button id="btnCancelNewIdeaModal" class="btn btn-ghost">Cancel</button>
+          <button id="btnSubmitNewIdeaModal" class="btn btn-primary">Create project</button>
+        </div>
       </div>
     </div>
   </div>
 
-<!-- Confirmation / Action Danger Modal -->
+  <!-- Confirm -->
   <div id="confirmModalBackdrop" class="modal-backdrop" aria-hidden="true">
-    <div class="modal-window" style="max-width: 440px;">
+    <div class="modal-window dialog dialog-sm" role="alertdialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalMessage">
       <div class="modal-header">
-        <div style="display: flex; align-items: center; gap: 10px;">
-          <span style="font-size: 1.3rem;">⚠️</span>
-          <h2 id="confirmModalTitle" class="modal-title">Delete Idea?</h2>
-        </div>
-        <button id="btnCloseConfirmModal" class="panel-close-btn" title="Cancel">
-          <svg style="width: 18px; height: 18px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
+        <h2 id="confirmModalTitle" class="modal-title">Delete project?</h2>
+        <button id="btnCloseConfirmModal" class="btn btn-icon btn-ghost panel-close-btn" aria-label="Cancel"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
-
-      <div class="modal-body" style="padding: 16px 20px;">
-        <p id="confirmModalMessage" style="font-size: 0.88rem; color: #e2e8f0; line-height: 1.5; margin: 0 0 14px 0;">
-          Are you sure you want to delete this idea?
-        </p>
-        <div style="font-size: 0.74rem; color: #fca5a5; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 6px; padding: 10px 12px; line-height: 1.4;">
-          <strong>Permanent Action:</strong> This permanently deletes the Markdown file on disk and severs all connected links.
-        </div>
+      <div class="modal-body">
+        <p id="confirmModalMessage" class="confirm-message">Are you sure?</p>
+        <p id="confirmModalNote" class="callout" hidden></p>
       </div>
-
-      <div class="modal-footer" style="padding: 12px 20px; display: flex; justify-content: flex-end; gap: 10px;">
-        <button id="btnCancelConfirmModal" class="btn-action">Cancel</button>
-        <button id="btnAcceptConfirmModal" class="btn-action" style="background: #ef4444; border-color: #ef4444; color: #fff; font-weight: 600;">Delete Idea</button>
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-actions">
+          <button id="btnCancelConfirmModal" class="btn btn-ghost">Cancel</button>
+          <button id="btnAcceptConfirmModal" class="btn btn-danger">Delete</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Integrated Antigravity MCP Agent Chat Drawer -->
-  <aside id="mcpChatDrawer" class="chat-drawer" aria-label="SquirrelMap MCP Agent Chat">
-    <div id="chatResizeHandle" class="chat-resize-handle" title="Drag to resize chat window"></div>
-
-    <div class="chat-header">
-      <div style="display: flex; align-items: center; gap: 10px;">
-        <img src="favicon.png" alt="SquirrelMap" style="width: 26px; height: 26px; border-radius: 6px;">
-        <div>
-          <div style="font-weight: 700; font-size: 0.95rem; color: var(--text-primary);">SquirrelMap Agent</div>
-          <div class="chat-status"><span class="status-dot"></span> Can add, edit, link, merge &amp; delete projects</div>
-        </div>
-      </div>
-      <div style="display: flex; align-items: center; gap: 4px;">
-        <button id="btnOpenChatSettings" class="panel-icon-btn" title="Agent & AI Provider Settings (AGY, Claude, Codex, Ollama, OpenCode, Custom)">
-          <svg style="width: 15px; height: 15px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
-        </button>
-        <button id="btnExpandMcpChat" class="panel-icon-btn" title="Toggle Expanded View">
-          <svg style="width: 15px; height: 15px; fill: currentColor;" viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
-        </button>
-        <button id="btnChatHistory" class="panel-icon-btn" title="Chat History">
-          <svg style="width: 15px; height: 15px; fill: currentColor;" viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
-        </button>
-        <button id="btnClearMcpChat" class="panel-icon-btn" title="New Chat (the current one stays in History)">
-          <svg style="width: 15px; height: 15px; fill: currentColor;" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-        </button>
-        <button id="btnCloseMcpChat" class="panel-close-btn" title="Close Chat">
-          <svg style="width: 16px; height: 16px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
-      </div>
-    </div>
-
-    <!-- Chat History Panel (Collapsible Overlay) -->
-    <div id="chatHistoryPanel" class="chat-settings-panel" style="display: none;">
-      <div class="chat-settings-header">
-        <strong>🕘 Chat History</strong>
-        <div style="display: flex; gap: 6px; align-items: center;">
-          <button id="btnNewChat" class="btn-action" style="padding: 3px 10px; font-size: 0.75rem;">＋ New chat</button>
-          <button id="btnCloseChatHistory" class="panel-close-btn" style="width: 26px; height: 26px;">
-            <svg style="width: 14px; height: 14px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-          </button>
-        </div>
-      </div>
-      <div id="chatHistoryList" class="chat-settings-body chat-history-list"></div>
-    </div>
-
-    <!-- Chat Agent Settings Panel (Collapsible Overlay) -->
-    <div id="chatSettingsPanel" class="chat-settings-panel" style="display: none;">
-      <div class="chat-settings-header">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <span>⚙️</span>
-          <strong>AI Agent & Provider Settings</strong>
-        </div>
-        <button id="btnCloseChatSettings" class="panel-close-btn" style="width: 26px; height: 26px;">
-          <svg style="width: 15px; height: 15px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
-      </div>
-
-      <div class="chat-settings-body">
-        <div class="form-row">
-          <label class="form-label" for="agentProviderSelect">AI Agent Provider</label>
-          <select id="agentProviderSelect" class="form-select">
-            <option value="agy">🤖 Google Antigravity (AGY)</option>
-            <option value="claude">🧠 Anthropic Claude (Claude Code CLI)</option>
-            <option value="codex">⚡ OpenAI Codex / GPT</option>
-            <option value="ollama">🦙 Local Ollama</option>
-            <option value="opencode">💻 OpenCode</option>
-            <option value="custom">✨ Custom Agent</option>
-          </select>
-        </div>
-
-        <!-- AGY Settings -->
-        <div id="settingsSectionAgy" class="agent-config-section">
-          <label class="form-label" for="agyModelSelect">Antigravity Model</label>
-          <select id="agyModelSelect" class="form-select">
-            <option value="gemini-3.8-flash-low">Gemini 3.8 Flash (Low) — Fast & Default</option>
-            <option value="gemini-3.8-flash-medium">Gemini 3.8 Flash (Medium)</option>
-            <option value="gemini-3.8-flash-high">Gemini 3.8 Flash (High Reasoning)</option>
-            <option value="gemini-4-argon-low">Gemini 4 Argon (Low)</option>
-            <option value="gemini-4-argon-medium">Gemini 4 Argon (Medium)</option>
-            <option value="gemini-4-argon-high">Gemini 4 Argon (High)</option>
-            <option value="claude-sonnet-5-5-medium">Claude Sonnet 5.5 (Medium)</option>
-            <option value="claude-opus-5-5-high">Claude Opus 5.5 (High)</option>
-            <option value="gpt-oss-120b-medium">GPT-OSS 120B (Medium)</option>
-          </select>
-          <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;">Runs via local Antigravity CLI without requiring external API keys.</div>
-        </div>
-
-        <!-- Claude Settings -->
-        <div id="settingsSectionClaude" class="agent-config-section" style="display: none;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-            <label class="form-label" for="claudeModelSelect" style="margin-bottom: 0;">Claude Model</label>
-            <span id="claudeCliStatusBadge" style="font-size: 0.7rem; color: #10b981; font-weight: 600;">Detecting CLI...</span>
-          </div>
-          <select id="claudeModelSelect" class="form-select">
-            <option value="sonnet" selected>Claude Sonnet (Recommended)</option>
-            <option value="haiku">Claude Haiku (Fast & Lightweight)</option>
-            <option value="opus">Claude Opus (Deep Reasoning)</option>
-          </select>
-          <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;">Uses system Claude Code CLI (<code>~/.local/bin/claude</code>).</div>
-        </div>
-
-        <!-- Codex / OpenAI Settings -->
-        <div id="settingsSectionCodex" class="agent-config-section" style="display: none;">
-          <label class="form-label" for="codexModelInput">Codex / GPT Model</label>
-          <input type="text" id="codexModelInput" class="form-input" value="gpt-4o" placeholder="gpt-4o, o1-mini">
-          <label class="form-label" for="codexApiKeyInput" style="margin-top: 6px;">OpenAI API Key</label>
-          <input type="password" id="codexApiKeyInput" class="form-input" placeholder="sk-...">
-          <label class="form-label" for="codexBaseUrlInput" style="margin-top: 6px;">API Endpoint</label>
-          <input type="text" id="codexBaseUrlInput" class="form-input" value="https://api.openai.com/v1/chat/completions">
-        </div>
-
-        <!-- Ollama Settings -->
-        <div id="settingsSectionOllama" class="agent-config-section" style="display: none;">
-          <label class="form-label" for="ollamaModelSelect">Local Ollama Model</label>
-          <select id="ollamaModelSelect" class="form-select">
-            <option value="llama3.1:8b">llama3.1:8b</option>
-            <option value="gemma4:12b">gemma4:12b</option>
-            <option value="qwen3:latest">qwen3:latest</option>
-            <option value="qwen3.6:latest">qwen3.6:latest</option>
-            <option value="qwen2.5-coder:1.5b-base">qwen2.5-coder:1.5b-base</option>
-          </select>
-          <label class="form-label" for="ollamaEndpointInput" style="margin-top: 6px;">Ollama Endpoint URL</label>
-          <input type="text" id="ollamaEndpointInput" class="form-input" value="http://localhost:11434/api/chat">
-          <div style="font-size: 0.72rem; color: #34d399; margin-top: 4px;">⚡ Local inference active on port 11434</div>
-        </div>
-
-        <!-- OpenCode Settings -->
-        <div id="settingsSectionOpenCode" class="agent-config-section" style="display: none;">
-          <label class="form-label" for="openCodeModelInput">OpenCode Model</label>
-          <input type="text" id="openCodeModelInput" class="form-input" value="default" placeholder="e.g. default">
-          <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;">Runs via local OpenCode CLI (<code>~/.opencode/bin/opencode</code>).</div>
-        </div>
-
-        <!-- Custom Agent Settings -->
-        <div id="settingsSectionCustom" class="agent-config-section" style="display: none;">
-          <label class="form-label" for="customAgentNameInput">Agent Name</label>
-          <input type="text" id="customAgentNameInput" class="form-input" value="Custom Agent" placeholder="e.g. My Workshop Agent">
-          <label class="form-label" for="customEndpointInput" style="margin-top: 6px;">Endpoint URL (OpenAI-compatible)</label>
-          <input type="text" id="customEndpointInput" class="form-input" placeholder="http://localhost:8000/v1/chat/completions">
-          <label class="form-label" for="customApiKeyInput" style="margin-top: 6px;">API Key (if required)</label>
-          <input type="password" id="customApiKeyInput" class="form-input" placeholder="Bearer token / api key">
-          <label class="form-label" for="customModelInput" style="margin-top: 6px;">Model Identifier</label>
-          <input type="text" id="customModelInput" class="form-input" placeholder="e.g. custom-model">
-        </div>
-
-        <button id="btnSaveAgentSettings" class="btn-action btn-primary" style="width: 100%; justify-content: center; margin-top: 14px;">
-          Save & Apply Agent
-        </button>
-      </div>
-    </div>
-
-    <div class="chat-model-toolbar">
-      <span class="chat-model-label">Active Agent:</span>
-      <div id="activeAgentBadge" class="active-agent-badge" title="Click to open Agent Settings">
-        <span id="activeAgentIcon">🤖</span>
-        <span id="activeAgentLabel">AGY: Gemini 3.8 Flash</span>
-        <span style="font-size: 0.65rem; color: var(--text-muted);">⚙️</span>
-      </div>
-    </div>
-
-    <!-- Quick Prompts Bar -->
-    <div class="chat-quick-prompts">
-      <button class="quick-prompt-chip" data-prompt="Analyze all BOM parts and give me recommendations for bulk purchasing components.">🛒 Analyze BOM</button>
-      <button class="quick-prompt-chip" data-prompt="Find unlinked or isolated projects and suggest connections based on shared hardware.">🔗 Connect Projects</button>
-      <button class="quick-prompt-chip" data-prompt="I have an idea: Smart soldering iron stand with auto-sleep sensor and brass sponge. Stash it and link it.">💡 Stash Iron Stand</button>
-      <button class="quick-prompt-chip" data-prompt="Give me a full summary of all categories and cross-project hardware synergies.">📊 SquirrelMap Diagnostic</button>
-    </div>
-
-    <div id="mcpChatMessages" class="chat-messages-container"></div>
-
-    <div class="chat-input-area">
-      <!-- Mention Autocomplete Popup -->
-      <div id="chatMentionPopup" class="chat-mention-popup" style="display: none;">
-        <div class="mention-popup-header">
-          <span>🔍 Reference Project as Context (Enter/Click to add)</span>
-        </div>
-        <div id="chatMentionList" class="mention-popup-list"></div>
-      </div>
-
-      <!-- Unified Chat Input Box: Cards live directly INLINE within the written text flow -->
-      <div class="chat-unified-input-box" id="chatUnifiedInputBox">
-        <!-- Live Voice Recording HUD (active during recording) -->
-        <div id="voiceRecordingHud" class="voice-recording-hud" style="display: none;">
-          <div class="voice-hud-indicator">
-            <span class="recording-pulse-dot"></span>
-            <span class="recording-label">Recording Voice Idea...</span>
-            <span id="voiceDurationCounter" class="recording-timer">00:00</span>
-          </div>
-          <div class="voice-hud-actions">
-            <button id="btnCancelVoice" class="voice-hud-btn btn-cancel" title="Discard recording">✕ Cancel</button>
-            <button id="btnStopVoice" class="voice-hud-btn btn-stop" title="Stop & Transcribe with Whisper">⏹️ Stop & Send</button>
-          </div>
-        </div>
-
-        <div class="chat-inner-input-row" id="chatInputRow">
-          <div id="mcpChatInput" class="chat-editable-input" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Type a message, speak voice idea, or '@' to tag projects..."></div>
-          <button id="btnVoiceRecord" class="btn-chat-mic" title="Record voice project description with Whisper AI">
-            <svg style="width: 17px; height: 17px; fill: currentColor;" viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5-3c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
-          </button>
-          <button id="btnSendMcpChat" class="btn-chat-send" title="Send (Enter)">
-            <svg style="width: 18px; height: 18px; fill: currentColor;" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-          </button>
-        </div>
-      </div>
-    </div>
-  </aside>
-
-  <!-- Floating Multi-Select Action Bar -->
-  <aside id="multiSelectActionBar" class="multi-select-hud-bar" style="display: none;" aria-label="Multi-Selection Controls">
-    <div class="multi-select-hud-info">
-      <span class="multi-select-hud-badge">☑️ Multi-Select</span>
-      <span id="multiSelectHudCount" class="multi-select-hud-count">0 projects selected</span>
-    </div>
-    <div class="multi-select-hud-actions">
-      <button id="btnViewSelectedBom" class="btn-action btn-primary btn-sm" title="View Consolidated BOM for only selected projects">
-        <span class="btn-icon">🛒</span> View Consolidated BOM (<span id="btnViewSelectedBomCount">0</span>)
-      </button>
-      <select id="bulkStatusSelect" class="form-select bulk-select" title="Set the status of all selected projects">
-        <option value="">🚦 Set status…</option>
-        <option value="concept">💡 Concept</option>
-        <option value="prototyping">🔬 Prototyping</option>
-        <option value="in-progress">🛠️ In Progress</option>
-        <option value="completed">🚀 Completed</option>
-        <option value="archived">📦 Archived</option>
-      </select>
-      <button id="btnBulkCategory" class="btn-action btn-sm" title="Move all selected projects to a category">📁 Category…</button>
-      <button id="btnBulkTag" class="btn-action btn-sm" title="Add a tag to all selected projects">🏷️ Add tag…</button>
-      <button id="btnBulkDelete" class="btn-action btn-sm bulk-danger" title="Delete all selected projects (they go to the trash)">🗑 Delete</button>
-      <button id="btnDeselectAllNodes" class="btn-action btn-sm" title="Undo / Clear all selections">
-        <span class="btn-icon">❌</span> Deselect All
-      </button>
-      <button id="btnExitMultiSelect" class="btn-action btn-sm" title="Exit Multi-Select Mode">
-        Exit Mode
-      </button>
-    </div>
-  </aside>
-
-  <!-- Organize: categories, tags and trash -->
+  <!-- Organize -->
   <div id="managerModalBackdrop" class="modal-backdrop" aria-hidden="true">
-    <div class="modal-window manager-window">
+    <div class="modal-window dialog dialog-md manager-window" role="dialog" aria-modal="true" aria-labelledby="managerTitle">
       <div class="modal-header">
-        <h2 class="modal-title">🗂️ Organize</h2>
-        <button id="btnCloseManager" class="panel-close-btn" title="Close">
-          <svg style="width: 18px; height: 18px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
+        <div class="modal-heading">
+          <h2 id="managerTitle" class="modal-title">Organize</h2>
+          <p class="modal-subtitle">Rename or merge categories and tags everywhere, and restore deleted projects.</p>
+        </div>
+        <button id="btnCloseManager" class="btn btn-icon btn-ghost panel-close-btn" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
-      <nav class="modal-tabs">
-        <button class="modal-tab-btn manager-tab active" data-tab="categories">📁 Categories</button>
-        <button class="modal-tab-btn manager-tab" data-tab="tags">🏷️ Tags</button>
-        <button class="modal-tab-btn manager-tab" data-tab="trash">🗑 Recently deleted</button>
+      <nav class="tabs modal-tabs" role="tablist">
+        <button class="tab modal-tab-btn manager-tab active" data-tab="categories" role="tab">Categories</button>
+        <button class="tab modal-tab-btn manager-tab" data-tab="tags" role="tab">Tags</button>
+        <button class="tab modal-tab-btn manager-tab" data-tab="trash" role="tab">Recently deleted</button>
       </nav>
       <div class="modal-body manager-body">
-        <div id="managerHint" class="insp-hint"></div>
+        <div id="managerHint" class="hint insp-hint"></div>
+        <div class="manager-tools">
+          <input id="managerFilter" type="search" class="form-input" placeholder="Filter" aria-label="Filter the list" autocomplete="off">
+          <button id="btnEmptyTrash" class="btn btn-danger btn-sm" hidden><svg class="icon"><use href="#i-trash"/></svg>Empty trash</button>
+        </div>
         <div id="managerList" class="manager-list"></div>
+        <div id="managerNoMatch" class="insp-hint" hidden>Nothing matches the filter.</div>
       </div>
     </div>
   </div>
 
-  <!-- Small prompt / project picker dialog -->
+  <!-- Prompt / project picker -->
   <div id="promptModalBackdrop" class="modal-backdrop" aria-hidden="true">
-    <div class="modal-window" style="max-width: 460px;">
+    <div class="modal-window dialog dialog-sm" role="dialog" aria-modal="true" aria-labelledby="promptModalTitle">
       <div class="modal-header">
         <h2 id="promptModalTitle" class="modal-title">Enter a value</h2>
-        <button id="btnClosePromptModal" class="panel-close-btn" title="Cancel">
-          <svg style="width: 18px; height: 18px; fill: currentColor;" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
+        <button id="btnClosePromptModal" class="btn btn-icon btn-ghost panel-close-btn" aria-label="Cancel"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
-      <div class="modal-body" style="padding: 16px 20px; gap: 8px;">
+      <div class="modal-body">
         <label id="promptModalLabel" class="form-label" for="promptModalInput"></label>
         <input type="text" id="promptModalInput" class="form-input" autocomplete="off">
         <div id="promptModalPickList" class="prompt-pick-list"></div>
       </div>
-      <div class="modal-footer" style="padding: 12px 20px; justify-content: flex-end; gap: 10px;">
-        <button id="btnCancelPromptModal" class="btn-action">Cancel</button>
-        <button id="btnAcceptPromptModal" class="btn-action btn-primary">OK</button>
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-actions">
+          <button id="btnCancelPromptModal" class="btn btn-ghost">Cancel</button>
+          <button id="btnAcceptPromptModal" class="btn btn-primary">OK</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Toast Notification Container -->
+  <!-- Appearance: themes, background, plugins -->
+  <div id="appearanceModalBackdrop" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-window dialog dialog-lg" role="dialog" aria-modal="true" aria-labelledby="appearanceTitle">
+      <div class="modal-header">
+        <div class="modal-heading">
+          <h2 id="appearanceTitle" class="modal-title">Appearance</h2>
+          <p class="modal-subtitle">Themes use SolidCraft's theme format. Plugins add themes and animated backgrounds.</p>
+        </div>
+        <button id="btnCloseAppearance" class="btn btn-icon btn-ghost" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-body appearance-body">
+        <section class="appearance-section">
+          <div class="section-head">
+            <h3 class="section-title">Theme</h3>
+            <div class="section-actions">
+              <button id="btnImportTheme" class="btn btn-ghost btn-sm"><svg class="icon"><use href="#i-upload"/></svg>Import…</button>
+              <button id="btnExportTheme" class="btn btn-ghost btn-sm"><svg class="icon"><use href="#i-download"/></svg>Export</button>
+              <input type="file" id="themeFileInput" accept=".json,application/json" hidden>
+            </div>
+          </div>
+          <div id="themeGrid" class="theme-groups" role="radiogroup" aria-label="Theme"></div>
+          <div id="themeOptions" class="theme-options"></div>
+        </section>
+        <section class="appearance-section">
+          <div class="section-head"><h3 class="section-title">Background</h3></div>
+          <div id="backgroundChoices" class="background-choices" role="radiogroup" aria-label="Background"></div>
+          <div id="backgroundSettings" class="theme-options"></div>
+          <p id="backgroundStatus" class="hint" role="status"></p>
+        </section>
+        <section class="appearance-section">
+          <div class="section-head">
+            <h3 class="section-title">Plugins</h3>
+            <div class="section-actions">
+              <button id="btnInstallPlugin" class="btn btn-secondary btn-sm"><svg class="icon"><use href="#i-upload"/></svg>Install plugin (.zip)…</button>
+              <input type="file" id="pluginFileInput" accept=".zip,application/zip" hidden>
+            </div>
+          </div>
+          <div id="pluginList" class="plugin-list"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard shortcuts -->
+  <div id="shortcutsModalBackdrop" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-window dialog dialog-sm" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
+      <div class="modal-header">
+        <h2 id="shortcutsTitle" class="modal-title">Keyboard shortcuts</h2>
+        <button id="btnCloseShortcuts" class="btn btn-icon btn-ghost" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-body">
+        <dl class="shortcut-list">
+          <div><dt><kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>/</kbd></dt><dd>Search projects and commands</dd></div>
+          <div><dt><kbd>N</kbd></dt><dd>New project</dd></div>
+          <div><dt><kbd>B</kbd></dt><dd>Brainstorm with AI</dd></div>
+          <div><dt><kbd>A</kbd></dt><dd>Open or close the agent chat</dd></div>
+          <div><dt><kbd>P</kbd></dt><dd>Parts across projects</dd></div>
+          <div><dt><kbd>[</kbd></dt><dd>Show or hide the sidebar</dd></div>
+          <div><dt><kbd>R</kbd></dt><dd>Reset the view</dd></div>
+          <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous or next project (A to Z) on the map</dd></div>
+          <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Move through the project list or the categories in the sidebar</dd></div>
+          <div><dt><kbd>L</kbd></dt><dd>Switch between map and list</dd></div>
+          <div><dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Save the open project now</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>Close the topmost dialog, menu or panel</dd></div>
+          <div><dt><kbd>?</kbd></dt><dd>This list</dd></div>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phone: add sheet -->
+  <div id="addSheet" class="action-sheet" hidden>
+    <div class="action-sheet-panel" role="menu" aria-label="Add">
+      <button class="menu-item" role="menuitem" data-command="new-project"><svg class="icon"><use href="#i-plus"/></svg>New project</button>
+      <button class="menu-item" role="menuitem" data-command="brainstorm"><svg class="icon"><use href="#i-sparkles"/></svg>Brainstorm with AI</button>
+      <button class="menu-item" role="menuitem" data-command="more"><svg class="icon"><use href="#i-more-v"/></svg>More…</button>
+    </div>
+  </div>
+
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <!-- Scripts -->
   <script src="vendor/3d-force-graph.min.js"></script>
   <script src="vendor/marked.min.js"></script>
-  <script src="js/graph3d.js?v=38"></script>
-  <script src="js/ai_modal.js?v=36"></script>
-  <script src="js/chat.js?v=40"></script>
-  <script src="js/app.js?v=41"></script>
+  <script src="js/shader_bg.js?v=2"></script>
+  <script src="js/graph3d.js?v=42"></script>
+  <script src="js/ai_modal.js?v=39"></script>
+  <script src="js/acp_chat.js?v=3"></script>
+  <script src="js/chat.js?v=43"></script>
+  <script src="js/app.js?v=44"></script>
+  <script src="js/ui.js?v=5"></script>
 </body>
 </html>

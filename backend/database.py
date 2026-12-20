@@ -77,6 +77,10 @@ def init_db():
         updated_at TEXT
     )
     """)
+    cols = {r[1] for r in cursor.execute("PRAGMA table_info(chat_sessions)")}
+    for col in ("agent", "acp_session_id"):
+        if col not in cols:
+            cursor.execute(f"ALTER TABLE chat_sessions ADD COLUMN {col} TEXT")
 
     conn.commit()
     conn.close()
@@ -1068,19 +1072,23 @@ def get_chat_session(chat_id: str) -> Optional[Dict[str, Any]]:
     if not r:
         return None
     return {"id": r["id"], "title": r["title"], "provider": r["provider"], "model": r["model"],
+            "agent": r["agent"], "acp_session_id": r["acp_session_id"],
             "messages": json.loads(r["messages_json"]), "history": json.loads(r["history_json"]),
             "created_at": r["created_at"], "updated_at": r["updated_at"]}
 
 def save_chat_session(chat_id: str, title: str, provider: Optional[str], model: Optional[str],
-                      messages: List[Dict[str, Any]], history: List[Dict[str, Any]]) -> None:
+                      messages: List[Dict[str, Any]], history: List[Dict[str, Any]],
+                      agent: Optional[str] = None, acp_session_id: Optional[str] = None) -> None:
     now = datetime.now().isoformat()
     conn = get_connection()
     conn.execute(
-        """INSERT INTO chat_sessions (id, title, provider, model, messages_json, history_json, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """INSERT INTO chat_sessions (id, title, provider, model, messages_json, history_json, created_at, updated_at, agent, acp_session_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET title=excluded.title, provider=excluded.provider, model=excluded.model,
-               messages_json=excluded.messages_json, history_json=excluded.history_json, updated_at=excluded.updated_at""",
-        (chat_id, title, provider, model, json.dumps(messages, ensure_ascii=False), json.dumps(history, ensure_ascii=False), now, now))
+               messages_json=excluded.messages_json, history_json=excluded.history_json, updated_at=excluded.updated_at,
+               agent=excluded.agent, acp_session_id=excluded.acp_session_id""",
+        (chat_id, title, provider, model, json.dumps(messages, ensure_ascii=False), json.dumps(history, ensure_ascii=False), now, now,
+         agent, acp_session_id))
     conn.commit()
     conn.close()
 

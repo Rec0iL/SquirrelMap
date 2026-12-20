@@ -10,7 +10,8 @@
 - **🐿️ Stash Ideas Easily**: Enter a rough thought or speak with the agent; SquirrelMap automatically categorizes your idea, extracts or estimates required hardware components, and creates a local Markdown file.
 - **🛒 Cross-Project BOM Sourcing**: Identifies common parts across your builds (e.g. RP2040 microcontrollers, Noctua fans, Neodymium magnets) and computes consolidated bulk-buy recommendations so you can order hardware efficiently.
 - **📝 Markdown Source of Truth**: Each idea is stored as a clean `.md` file in `ideas/`. Edit notes directly in the Web UI using the built-in Markdown editor with live preview, or edit externally in Obsidian / VSCode.
-- **🤖 Autonomous MCP Agent**: Connects via Model Context Protocol (`squirrelmap`) to Antigravity / Gemini models without requiring any API keys.
+- **🤖 Bring Your Own Coding Agent**: The chat runs the agent you already have installed and signed in — Claude Code, Codex, Google Antigravity, OpenCode, GitHub Copilot, Qwen Code, goose, Mistral Vibe or any custom command — over the [Agent Client Protocol](https://agentclientprotocol.com), with the agent's own live model list. The agent edits your mindmap through SquirrelMap's MCP tools (deletes go to the trash), asks before anything else, and needs no API keys in SquirrelMap. Local Ollama and OpenAI-compatible endpoints work too.
+  Antigravity's ACP server is a separate download from the [ACP registry](https://agentclientprotocol.com/registry) (`agy_acp_server.par` on your PATH); Claude Code needs `npm install -g @agentclientprotocol/claude-agent-acp`.
 
 ---
 

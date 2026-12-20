@@ -1,6 +1,19 @@
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+
+// Appearance plugins draw animated backgrounds with WebGPU, which Chromium keeps behind flags on Linux (it needs
+// Vulkan, which some drivers render badly). Only users who turned it on in Appearance get them (the backend writes
+// the flag file); it applies from the next start.
+if (process.platform === 'linux') {
+  try {
+    const dataDir = process.env.SQUIRRELMAP_DATA_DIR || app.getPath('userData');
+    if (fs.existsSync(path.join(dataDir, 'gpu-backgrounds'))) {
+      app.commandLine.appendSwitch('enable-unsafe-webgpu');
+      app.commandLine.appendSwitch('enable-features', 'Vulkan');
+    }
+  } catch (_) { /* no GPU backgrounds */ }
+}
 const http = require('http');
 const { spawn } = require('child_process');
 
@@ -123,6 +136,7 @@ function startBackend() {
     PATH: augmentedPath,
     PORT: String(BACKEND_PORT),
     SQUIRRELMAP_DATA_DIR: userDataDir,
+    SQUIRRELMAP_VERSION: app.getVersion(),
     SQUIRRELMAP_FRONTEND_DIR: path.join(__dirname, '..', 'frontend'),
     PYTHONUNBUFFERED: '1'
   };
@@ -226,6 +240,12 @@ async function createMainWindow() {
       contextIsolation: true
     },
     autoHideMenuBar: true
+  });
+
+  // Web links (release notes, links in notes) open in the user's browser, not in a bare app window
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
   });
 
   try {
