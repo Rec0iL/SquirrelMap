@@ -216,7 +216,8 @@ struct V { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32> };
     /** The graph camera's forward direction (three.js, y up), given as SolidCraft's z-up direction. */
     setForward(x, y, z) {
       this.forward = [x, -z, y];
-      if (!this.animate) this.kick();
+      this.moved = true;  // drawn on the next display frame, past the fps cap, so the parallax keeps up with the graph
+      this.kick();
     }
 
     setAnimate(on) { this.animate = on && (!this.shader || this.shader.animated !== false); this.kick(); }
@@ -229,8 +230,9 @@ struct V { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32> };
     frame(now) {
       this.raf = null;
       if (!this.running || !this.pipeline || !this.device || document.hidden) return;
-      if (this.animate && this.last && now - this.last < 1000 / this.fpsCap - 2) { this.raf = requestAnimationFrame(this.frame); return; }
+      if (this.animate && !this.moved && this.last && now - this.last < 1000 / this.fpsCap - 2) { this.raf = requestAnimationFrame(this.frame); return; }
       this.last = now;
+      this.moved = false;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
       const h = Math.max(1, Math.round(this.canvas.clientHeight * dpr));

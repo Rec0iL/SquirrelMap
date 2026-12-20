@@ -621,14 +621,15 @@
     }
 
     followCamera() {
+      let last = '';
       const tick = () => {
         const g = this.app.graph3d && this.app.graph3d.graph;
         if (g && this.shader && this.shader.running) {
-          const cam = g.camera();
-          const m = cam.matrixWorld.elements;
-          this.shader.setForward(-m[8], -m[9], -m[10]);
+          const m = g.camera().matrixWorld.elements;
+          const key = `${m[8]},${m[9]},${m[10]}`;
+          if (key !== last) { last = key; this.shader.setForward(-m[8], -m[9], -m[10]); }
         }
-        setTimeout(tick, 100);
+        requestAnimationFrame(tick);  // every display frame, like the graph itself; a slower poll makes the parallax step
       };
       tick();
     }
